@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101512">
+<title>Drone Soccer 5v5 · SDDS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231E9E45%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/pad.css">
+</head>
+<body>
+<section id="join">
+  <p class="kick">SDDS CHRISTMAS CUP</p>
+  <h1>DRONE SOCCER <span>5v5</span></h1>
+  <p class="lbl">Your team</p>
+  <div class="teams">
+    <button class="tbtn g" data-tm="0">GREEN<span class="cnt" id="c0"></span></button>
+    <button class="tbtn r" data-tm="1">RED<span class="cnt" id="c1"></span></button>
+  </div>
+  <label class="lbl" for="name">Your name</label>
+  <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" enterkeyhint="go" placeholder="e.g. Daniel">
+  <button id="go" class="big">JOIN GREEN</button>
+  <p id="joinErr" class="err"></p>
+  <p class="how"><b>Left thumb:</b> drag to fly your drone.<br><b>Right thumb:</b> BOOST to dash, blast the ball, or ram a rival to spin them out.<br>Score in the other team’s goal. Watch the big screen or your phone.</p>
+</section>
+
+<section id="pad" hidden>
+  <header id="hud">
+    <div class="who"><i class="dot"></i><span id="meName"></span><em id="atk" class="atk"></em></div>
+    <div class="sb"><i class="tn g"></i><span id="s0">0</span><span id="clock">3:00</span><span id="s1">0</span><i class="tn r"></i></div>
+  </header>
+  <div id="view"><canvas id="cv"></canvas><div id="banner"></div></div>
+  <div id="info"><p id="atkBig"></p><p id="tip"></p></div>
+  <div id="ctrl">
+    <div id="zone"><div id="base"><div id="knob"></div></div><span class="zl">DRAG TO FLY</span></div>
+    <div id="bwrap"><button id="boost">BOOST</button></div>
+  </div>
+</section>
+
+<div id="sheet" hidden><h2 id="shT"></h2><p id="shP"></p><button id="shB"></button></div>
+
+<script type="module" src="/js/player.js"></script>
+</body>
+</html>

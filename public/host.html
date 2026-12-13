@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drone Soccer 5v5 · Big screen</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231E9E45%22/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: Anton; src: url(/fonts/anton.woff2) format('woff2'); }
+@font-face { font-family: Poppins; font-weight: 500; src: url(/fonts/poppins-500.woff2) format('woff2'); }
+@font-face { font-family: Poppins; font-weight: 600; src: url(/fonts/poppins-600.woff2) format('woff2'); }
+@font-face { font-family: Poppins; font-weight: 700; src: url(/fonts/poppins-700.woff2) format('woff2'); }
+@font-face { font-family: Poppins; font-weight: 700; font-style: italic; src: url(/fonts/poppins-700-italic.woff2) format('woff2'); }
+:root { --ink: #101512; --ink2: #1C2520; --g: #1E9E45; --g-dk: #0C5A22; --lime: #8BE36B; --r: #D8283F; --r-dk: #8A0F21; --gold: #F2C230; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ink); color: #fff; font-family: Poppins, Arial, sans-serif; overflow: hidden; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+#cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#stage { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; transform: translate(-50%, -50%) scale(var(--s, 1)); pointer-events: none; }
+#stage > * { pointer-events: auto; }
+
+/* scoreboard */
+#score { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; height: 92px; border-radius: 18px; overflow: hidden; background: var(--ink); box-shadow: 0 6px 0 rgba(0,0,0,0.35); pointer-events: none; }
+#score .nm { font-family: Anton, Impact, sans-serif; font-size: 46px; padding: 0 30px; display: flex; align-items: center; min-width: 260px; justify-content: center; }
+#score .n0 { background: var(--g); } #score .n1 { background: var(--r); }
+#score .sc { font-family: Anton, Impact, sans-serif; font-size: 66px; width: 110px; display: flex; align-items: center; justify-content: center; }
+#score .clk { font-weight: 700; font-size: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 170px; background: var(--ink2); line-height: 1; }
+#score .clk small { font-size: 18px; letter-spacing: 0.14em; color: var(--gold); margin-top: 6px; }
+
+/* banner */
+#banner { position: absolute; left: 0; right: 0; top: 330px; text-align: center; pointer-events: none; }
+#banner .b1 { font-family: Anton, Impact, sans-serif; font-size: 230px; line-height: 1; text-shadow: 0 8px 0 var(--ink), 0 0 40px rgba(0,0,0,0.45); }
+#banner .b2 { display: inline-block; margin-top: 22px; font-weight: 700; font-size: 50px; background: var(--ink); padding: 8px 30px; border-radius: 14px; }
+
+/* panels */
+.panel { position: absolute; inset: 0; background: rgba(16,21,18,0.88); }
+#lobby { display: grid; grid-template-columns: 540px 1fr 540px; gap: 44px; padding: 52px 60px; }
+.card { background: #fff; color: var(--ink); border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; }
+.card .hd { padding: 18px 28px 14px; color: #fff; }
+.card.g .hd { background: var(--g); } .card.r .hd { background: var(--r); }
+.card .tname { font-family: Anton, Impact, sans-serif; font-size: 66px; line-height: 1; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .scan { font-weight: 700; font-size: 26px; margin: 6px 0 0; letter-spacing: 0.04em; }
+.qr { width: 340px; height: 340px; margin: 22px auto 4px; display: block; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.url { text-align: center; font-weight: 700; font-size: 22px; margin: 0 16px 14px; word-break: break-all; color: var(--ink); }
+.slots { list-style: none; margin: 0; padding: 0 22px 22px; display: flex; flex-direction: column; gap: 8px; }
+.slots li { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 28px; padding: 6px 16px; border-radius: 12px; background: #EEF3F0; min-height: 52px; }
+.slots li b { font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 26px; width: 26px; color: var(--ink); }
+.slots li.open { color: var(--ink); font-weight: 500; font-style: italic; }
+.card.g .slots li.on { background: #D9F2DF; } .card.r .slots li.on { background: #FBDDE1; }
+
+.mid { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.kick { font-weight: 700; font-size: 26px; letter-spacing: 0.16em; color: var(--lime); margin: 4px 0 0; }
+.title { font-family: Anton, Impact, sans-serif; font-size: 108px; line-height: 0.95; margin: 0; }
+.title span { color: var(--lime); }
+.start { font-family: Anton, Impact, sans-serif; font-size: 62px; background: var(--g); border-radius: 20px; padding: 16px 0; box-shadow: 0 7px 0 var(--g-dk); }
+.start:active { transform: translateY(4px); box-shadow: 0 3px 0 var(--g-dk); }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row .lb { font-weight: 700; font-size: 24px; margin-right: 6px; min-width: 96px; }
+.chip { font-weight: 700; font-size: 24px; padding: 8px 18px; border-radius: 12px; background: var(--ink2); border: 3px solid #3A4740; }
+.chip.on { background: #fff; color: var(--ink); border-color: #fff; }
+.btn2 { font-weight: 700; font-size: 26px; padding: 12px 22px; border-radius: 14px; background: #fff; color: var(--ink); }
+.btn2.dark { background: var(--ink2); color: #fff; border: 3px solid #3A4740; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 25px; font-weight: 600; }
+.tbl th { text-align: left; font-size: 20px; letter-spacing: 0.08em; color: var(--lime); padding: 4px 8px; }
+.tbl td { padding: 6px 8px; border-top: 2px solid #2C3831; }
+.tbl td.n, .tbl th.n { text-align: right; }
+.tbl td.pts { font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 30px; }
+.note { font-size: 24px; line-height: 1.4; margin: 0; }
+.note b { color: var(--lime); }
+#pinbox { display: flex; gap: 10px; align-items: center; }
+#pin { font: 700 28px Poppins, Arial, sans-serif; width: 180px; padding: 10px 14px; border-radius: 12px; border: 0; }
+.warn { background: var(--gold); color: var(--ink); font-weight: 700; font-size: 22px; padding: 10px 16px; border-radius: 12px; margin: 0; }
+
+#end { display: flex; flex-direction: column; align-items: center; padding-top: 70px; gap: 16px; }
+#end .ft { font-weight: 700; font-style: italic; font-size: 42px; color: var(--lime); margin: 0; }
+#end .line { display: flex; align-items: center; gap: 40px; }
+#end .tn { font-family: Anton, Impact, sans-serif; font-size: 84px; padding: 4px 30px; border-radius: 16px; }
+#end .t0 { background: var(--g); } #end .t1 { background: var(--r); }
+#end .big { font-family: Anton, Impact, sans-serif; font-size: 170px; line-height: 1; }
+#end .win { font-family: Anton, Impact, sans-serif; font-size: 96px; margin: 0; line-height: 1; }
+#end .scorers { font-weight: 600; font-size: 32px; margin: 0; text-align: center; max-width: 1500px; }
+#end .btns { display: flex; gap: 18px; margin-top: 8px; }
+#end .btns button { font-family: Anton, Impact, sans-serif; font-size: 44px; padding: 12px 36px; border-radius: 16px; background: #fff; color: var(--ink); }
+#end .btns button.go { background: var(--g); color: #fff; }
+#end .tblwrap { width: 900px; margin-top: 10px; }
+
+#qrc { position: absolute; bottom: 24px; left: 24px; right: 24px; display: flex; justify-content: space-between; pointer-events: none; }
+#qrc .q { background: #fff; border-radius: 16px; padding: 12px; width: 220px; text-align: center; color: var(--ink); font-family: Anton, Impact, sans-serif; font-size: 30px; }
+#qrc .q.g { border: 8px solid var(--g); } #qrc .q.r { border: 8px solid var(--r); }
+#help { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-weight: 600; font-size: 22px; color: #fff; pointer-events: none; }
+#help span { background: rgba(16,21,18,0.85); padding: 6px 16px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="stage">
+  <div id="score">
+    <div class="nm n0" id="n0">GREEN</div><div class="sc" id="s0">0</div>
+    <div class="clk"><span id="clock">3:00</span><small id="clkL">WARM UP</small></div>
+    <div class="sc" id="s1">0</div><div class="nm n1" id="n1">RED</div>
+  </div>
+  <div id="banner"></div>
+
+  <div id="lobby" class="panel">
+    <div class="card g">
+      <div class="hd"><p class="tname" id="ln0">GREEN</p><p class="scan">SCAN TO JOIN</p></div>
+      <div class="qr" id="qr0"></div>
+      <p class="url" id="url0"></p>
+      <ul class="slots" id="slots0"></ul>
+    </div>
+    <div class="mid">
+      <p class="kick">SDDS CHRISTMAS CUP</p>
+      <h1 class="title">DRONE SOCCER <span>5v5</span></h1>
+      <p class="warn" id="localWarn" hidden>This page is open on localhost, so phones can't reach it. Open the public link instead.</p>
+      <div id="adminUI">
+        <button class="start" id="startBtn" style="width:100%">START MATCH</button>
+        <div class="row" style="margin-top:18px"><span class="lb">Length</span>
+          <button class="chip" data-dur="120">2 min</button><button class="chip" data-dur="180">3 min</button><button class="chip" data-dur="240">4 min</button>
+        </div>
+        <div class="row" style="margin-top:12px"><span class="lb">Round</span>
+          <span id="rounds" class="row"></span>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="chip" id="botsChip">Bots fill gaps</button>
+          <button class="chip" id="goldChip">Golden goal</button>
+          <button class="chip" id="soundChip">Sound</button>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn2" id="nextBtn">Next group</button>
+          <button class="btn2 dark" id="renameBtn">Rename teams</button>
+          <button class="btn2 dark" id="fsBtn">Full screen</button>
+        </div>
+      </div>
+      <div id="pinUI" hidden>
+        <p class="note">Spectator view. Enter the host PIN to run matches.</p>
+        <div id="pinbox"><input id="pin" inputmode="numeric" placeholder="PIN"><button class="btn2" id="pinBtn">Unlock</button></div>
+        <p class="note" id="pinErr"></p>
+      </div>
+      <div id="tableWrap"></div>
+    </div>
+    <div class="card r">
+      <div class="hd"><p class="tname" id="ln1">RED</p><p class="scan">SCAN TO JOIN</p></div>
+      <div class="qr" id="qr1"></div>
+      <p class="url" id="url1"></p>
+      <ul class="slots" id="slots1"></ul>
+    </div>
+  </div>
+
+  <div id="end" class="panel" hidden>
+    <p class="ft" id="endFt">FULL TIME</p>
+    <div class="line"><span class="tn t0" id="en0">GREEN</span><span class="big" id="escore">0 – 0</span><span class="tn t1" id="en1">RED</span></div>
+    <p class="win" id="ewin"></p>
+    <p class="scorers" id="escorers"></p>
+    <div class="btns" id="endBtns">
+      <button class="go" id="nextBtn2">NEXT GROUP</button><button id="rematchBtn">REMATCH</button><button id="lobbyBtn">LOBBY</button>
+    </div>
+    <div class="tblwrap" id="endTable"></div>
+  </div>
+
+  <div id="qrc" hidden>
+    <div class="q g"><div id="qs0"></div><span id="qn0">GREEN</span></div>
+    <div class="q r"><div id="qs1"></div><span id="qn1">RED</span></div>
+  </div>
+  <div id="help"><span>Space: start / pause · Q: show QR codes · E: end match · F: full screen</span></div>
+</div>
+<script type="module" src="/js/host.js"></script>
+</body>
+</html>

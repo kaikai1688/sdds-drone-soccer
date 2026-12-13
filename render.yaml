@@ -1,0 +1,15 @@
+# Render Blueprint: one free web service in Singapore (closest to Malaysia).
+services:
+  - type: web
+    name: sdds-drone-soccer
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST_PIN
+        value: "1812"
+      - key: NODE_ENV
+        value: production
