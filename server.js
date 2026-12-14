@@ -4,6 +4,8 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, cleanName } from './shared/sim.js';
@@ -24,26 +26,48 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8', '.json': 'application/json',
 };
 const PAGES = { '/': 'public/index.html', '/play': 'public/index.html', '/host': 'public/host.html', '/demo': 'public/demo.html' };
-const cache = new Map();
+const PROD = process.env.NODE_ENV === 'production';
+const cache = new Map();   // file -> { data, gz, etag }
+
+// Files are sent gzipped when the browser accepts it (the 3D engine shrinks
+// from 600 KB to 150 KB), with an ETag so a reload only re-checks them.
+async function load(full) {
+  let f = cache.get(full);
+  if (f) return f;
+  const data = await readFile(full);
+  const ext = path.extname(full);
+  const gz = /\.(js|mjs|css|html|svg|json|txt)$/.test(ext) && data.length > 1024 ? gzipSync(data, { level: 9 }) : null;
+  f = { data, gz, etag: '"' + createHash('sha1').update(data).digest('base64url').slice(0, 20) + '"' };
+  if (PROD) cache.set(full, f);
+  return f;
+}
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  const p = decodeURIComponent(url.pathname);
-  if (p === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
+  let p;
+  try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end('Bad request'); return; }
+  if (p === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end('ok'); return; }
   let rel = PAGES[p];
   if (!rel && /^\/(js|fonts|img|css)\//.test(p)) rel = 'public' + p;
   if (!rel && p.startsWith('/shared/')) rel = p.slice(1);
-  if (!rel || rel.includes('..')) { res.writeHead(404); res.end('Not found'); return; }
+  if (!rel || rel.includes('..') || rel.includes('\0')) { res.writeHead(404); res.end('Not found'); return; }
   const full = path.join(ROOT, rel);
   try {
-    let data = cache.get(full);
-    if (!data) { data = await readFile(full); if (process.env.NODE_ENV === 'production') cache.set(full, data); }
+    const f = await load(full);
     const ext = path.extname(full);
-    res.writeHead(200, {
+    const head = {
       'content-type': MIME[ext] || 'application/octet-stream',
-      'cache-control': ext === '.woff2' ? 'public, max-age=86400' : 'no-cache',
-    });
-    res.end(data);
+      // fonts and the 3D engine rarely change; everything else is re-checked on each visit
+      'cache-control': ext === '.woff2' || p.startsWith('/js/vendor/') ? 'public, max-age=86400' : 'no-cache',
+      etag: f.etag,
+      vary: 'Accept-Encoding',
+    };
+    if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, head); res.end(); return; }
+    const gz = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (gz) head['content-encoding'] = 'gzip';
+    head['content-length'] = (gz ? f.gz : f.data).length;
+    res.writeHead(200, head);
+    res.end(req.method === 'HEAD' ? undefined : gz ? f.gz : f.data);
   } catch {
     res.writeHead(404); res.end('Not found');
   }
@@ -124,7 +148,7 @@ function handle(c, m) {
       return;
     }
     case 'in':
-      if (c.pid) game.setInput(c.pid, m.x, m.y, m.b);
+      if (c.pid) game.setInput(c.pid, m.x, m.y, m.z, m.h, m.b);
       return;
     case 'leave':
       if (c.pid) { game.removeHuman(c.pid); send(c, { t: 'left' }); }
@@ -178,7 +202,7 @@ setInterval(() => {
   if (game.metaDirty || t - lastMeta > 2000) { game.metaDirty = false; lastMeta = t; broadcast(game.meta()); }
   if (ev.length) broadcast({ t: 'e', l: ev });
   if (t >= nextSnap) { nextSnap = Math.max(nextSnap + 1000 / 30, t - 10); broadcast(game.snapshot(now()), true); }
-}, 5);
+}, 8);
 
 // drop dead connections
 setInterval(() => {

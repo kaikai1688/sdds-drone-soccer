@@ -1,9 +1,9 @@
-// Phone page: join a team, then fly with the joystick and BOOST.
+// Phone page: join a team, then fly your drone.
 
-import { Net, Interp } from './net.js';
-import { Renderer, rosterMap } from './render.js';
-import { makeControls } from './controls.js';
-import { PHASE, TEAMS, F_READY } from '/shared/field.js';
+import { Net, Interp, rosterMap } from './net.js';
+import { Pilot } from './pilot.js';
+import { unlockAudio, setSound, soundOn, hum } from './audio.js';
+import { PHASE, TEAMS } from '/shared/field.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -18,12 +18,12 @@ if (!pid || !/^[A-Za-z0-9_-]{6,40}$/.test(pid)) {
   pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
   store.set('dsPid', pid);
 }
+if (store.get('dsSound') === '0') setSound(false);
 
 let meId = null, joined = false, wantJoin = false, myTeam = team;
-let roster = new Map(), meta = null, lastPhase = -1;
-let mx = 0, my = 0, boostSeq = 0, sentX = 9, sentY = 9, sentAt = 0, cdUntil = 0;
+let roster = new Map(), meta = null, lastPhase = -1, lastPz = -1;
 const interp = new Interp(80);
-let renderer = null;
+let pilot = null;
 
 // ---------- join screen ----------
 const nameEl = $('name');
@@ -49,6 +49,7 @@ function join() {
   $('joinErr').textContent = net.ok ? '' : 'Connecting…';
   sendJoin();
   wakeLock();
+  unlockAudio();
   try { navigator.vibrate && navigator.vibrate(10); } catch {}
 }
 function sendJoin() {
@@ -72,9 +73,13 @@ const net = new Net({
   close() { setTimeout(() => { if (!net.ok && joined) showSheet('offline', 'Reconnecting…', 'Hold on, your drone is waiting for you.', null); }, 1500); },
   msg(m) {
     switch (m.t) {
-      case 's': interp.push(m); onSnap(m); break;
+      case 's':
+        interp.push(m);
+        if (pilot) pilot.onSnap(m);
+        onSnap(m);
+        break;
       case 'r': roster = rosterMap(m.d); countTeams(); break;
-      case 'm': meta = m; break;
+      case 'm': meta = m; if (pilot) pilot.setNames(m.names); break;
       case 'e': for (const e of m.l) onEvent(e); break;
       case 'joined':
         joined = true; wantJoin = true; meId = m.id; myTeam = m.tm; team = m.tm;
@@ -106,140 +111,98 @@ const net = new Net({
   },
 });
 
-// ---------- controller screen ----------
+// ---------- flying screen ----------
 function showPad() {
   $('join').hidden = true;
   $('pad').hidden = false;
-  paintAttack();
-  if (!renderer) {
-    renderer = new Renderer($('cv'), { mode: 'phone' });
-    const fitView = () => {
-      const land = matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
-      renderer.opts.top = land ? $('hud').offsetHeight : 0;
-      renderer.resize();
-    };
-    addEventListener('resize', fitView);
-    requestAnimationFrame(fitView);
-    makeControls({
-      zone: $('zone'), base: $('base'), knob: $('knob'), boostBtn: $('boost'),
-      onMove(x, y) { mx = x; my = y; sendInput(false); },
-      onBoost() {
-        if (!joined) return;
-        boostSeq++;
-        cdUntil = performance.now() + 1300;
-        sendInput(true);
-        try { navigator.vibrate && navigator.vibrate(15); } catch {}
-      },
+  if (!pilot) {
+    pilot = new Pilot({
+      predict: true,
+      send: (m) => { if (joined) net.send({ t: 'in', ...m }); },
+      onBannerEnd: () => setSticky(),
     });
+    window.__pilot = pilot;   // for automated tests
+    $('sndBtn').onclick = () => {
+      unlockAudio();
+      setSound(!soundOn);
+      store.set('dsSound', soundOn ? '1' : '0');
+      paintSound();
+    };
+    paintSound();
     requestAnimationFrame(frame);
-  } else renderer.resize();
-}
-function paintAttack() {
-  const o = TEAMS[1 - myTeam];
-  $('atk').textContent = myTeam === 0 ? 'ATTACK →' : '← ATTACK';
-  const el = $('atkBig');
-  el.innerHTML = '';
-  const b = document.createElement('b');
-  b.textContent = o.name;
-  b.style.color = o.color;
-  el.append(myTeam === 0 ? 'Score in the ' : '← Score in the ', b, myTeam === 0 ? ' goal →' : ' goal');
-}
-function paintTip(s) {
-  let tip = 'Drag anywhere on the left to fly. Tap BOOST to dash.';
-  if (s) {
-    if (s.pz) tip = 'Paused by the station master.';
-    else if (s.p === PHASE.LOBBY) tip = 'Warm up: fly around and try BOOST. The match starts when everyone is in.';
-    else if (s.p === PHASE.COUNTDOWN) tip = 'Get ready…';
-    else if (s.p === PHASE.END) tip = 'Full time! Look at the big screen for the results.';
-    else tip = 'BOOST into the ball to shoot. BOOST into a rival to spin them out.';
   }
-  if ($('tip').textContent !== tip) $('tip').textContent = tip;
+  if (meta) pilot.setNames(meta.names);
+  pilot.setMe(meId, myTeam);
 }
+function paintSound() { $('sndBtn').textContent = soundOn ? '🔊' : '🔇'; }
 function showJoin() {
   $('pad').hidden = true;
   $('join').hidden = false;
+  if (pilot) pilot.setMe(null, myTeam);
+  hum.set(0);
 }
 
-function sendInput(force) {
-  if (!joined) return;
-  const t = performance.now();
-  const changed = Math.abs(mx - sentX) > 0.02 || Math.abs(my - sentY) > 0.02;
-  if (!force && !changed && t - sentAt < 400) return;
-  if (!force && changed && t - sentAt < 45 && (mx || my)) { pendingSend = true; return; }
-  pendingSend = false;
-  sentX = mx; sentY = my; sentAt = t;
-  net.send({ t: 'in', x: Math.round(mx * 100) / 100, y: Math.round(my * 100) / 100, b: boostSeq });
+function paintTip(s) {
+  let tip = 'Left thumb flies and turns. Right thumb: slide to climb or dive, BOOST to dash.';
+  if (s) {
+    const c = s.st[3];
+    if (s.pz) tip = 'Paused by the station master.';
+    else if (s.p === PHASE.LOBBY) tip = 'Warm up: grab the ★ and fly it through a hoop. The match starts when everyone is in.';
+    else if (s.p === PHASE.COUNTDOWN) tip = 'Get ready…';
+    else if (s.p === PHASE.END) tip = 'Full time! Look at the big screen for the results.';
+    else if (c && c === meId) tip = `Fly through the ${meta ? meta.names[1 - myTeam] : TEAMS[1 - myTeam].name} hoop! Line up your height with the gold band.`;
+    else if (c && roster.get(c) && roster.get(c).tm !== myTeam) tip = 'A rival has the ★: BOOST into them to crash them, or bump them hard to knock it loose.';
+    else if (c) tip = 'Your team has the ★: block rivals in its way.';
+    else tip = 'Find the ★ (follow the gold arrow) and fly into it to grab it.';
+  }
+  if ($('tip').textContent !== tip) $('tip').textContent = tip;
 }
-let pendingSend = false;
-setInterval(() => { if (pendingSend) sendInput(true); else sendInput(false); }, 50);
 
 function fmt(s) {
   s = Math.max(0, s | 0);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-let bannerTimer = 0, bannerSticky = '';
-function banner(big, small, ms = 1600, color = '#fff') {
-  const el = $('banner');
-  el.innerHTML = '';
-  if (big) { const a = document.createElement('div'); a.className = 'b1'; a.textContent = big; a.style.color = color; el.appendChild(a); }
-  if (small) { const b = document.createElement('div'); b.className = 'b2'; b.textContent = small; el.appendChild(b); }
-  clearTimeout(bannerTimer);
-  if (ms) bannerTimer = setTimeout(() => setSticky(), ms);
-}
+// banners that stay up (warm-up, pause, results) between the short ones
 function setSticky() {
   const s = interp.latest();
-  if (!s) { banner('', '', 0); return; }
-  if (s.pz) banner('PAUSED', '', 0);
-  else if (s.p === PHASE.LOBBY) banner('', 'Warm up! The match starts soon', 0);
+  if (!pilot) return;
+  if (!s) { pilot.banner('', '', 0); return; }
+  if (s.pz) pilot.banner('PAUSED', '', 0);
+  else if (s.p === PHASE.LOBBY) pilot.banner('', 'Warm up! The match starts soon', 0);
   else if (s.p === PHASE.END && meta && meta.result) {
     const r = meta.result;
     const w = r.winner;
-    banner(w < 0 ? 'DRAW' : `${TEAMS[w].name} WINS`, `${r.score[0]} – ${r.score[1]}`, 0, w < 0 ? '#fff' : TEAMS[w].light);
-  } else banner('', '', 0);
+    pilot.banner(w < 0 ? 'DRAW' : `${r.names[w]} WINS`, `${r.score[0]} – ${r.score[1]}`, 0, w < 0 ? '#fff' : TEAMS[w].light);
+  } else pilot.banner('', '', 0);
 }
 
 function onSnap(s) {
   $('s0').textContent = s.sc[0];
   $('s1').textContent = s.sc[1];
   $('clock').textContent = s.p === PHASE.LOBBY ? 'WARM UP' : (s.gg ? 'GOLDEN ' : '') + fmt(s.tl);
-  if (s.p !== lastPhase || s.pz !== onSnap.pz) {
+  if (s.p !== lastPhase || s.pz !== lastPz) {
     const prev = lastPhase;
-    lastPhase = s.p; onSnap.pz = s.pz;
+    lastPhase = s.p; lastPz = s.pz;
     if (s.p === PHASE.LOBBY || s.p === PHASE.END || s.pz || prev === PHASE.LOBBY || prev === PHASE.END) setSticky();
   }
-  paintTip(s);
-  const me = meId && s.d.find((d) => d[0] === meId);
-  if (me && !(me[4] & F_READY) && cdUntil < performance.now()) cdUntil = performance.now() + 300;
 }
 
 function onEvent(e) {
-  if (!joined) return;
-  if (e.e === 'count') banner(String(e.n), '', 900);
-  else if (e.e === 'go') banner('GO!', '', 700, '#8BE36B');
-  else if (e.e === 'golden') banner('GOLDEN GOAL', 'Next goal wins', 2200, '#F2C230');
-  else if (e.e === 'goal') {
-    const t = TEAMS[e.tm];
-    const nm = meta ? meta.names[e.tm] : t.name;
-    banner('GOAL!', e.own ? `Own goal · point to ${nm}` : e.id === meId ? 'You scored!' : e.n && e.n !== 'BOT' ? `${e.n} scores for ${nm}` : `${nm} scores`, 2300, t.light);
-    renderer && renderer.flashTeam(e.tm);
-    try { navigator.vibrate && navigator.vibrate(e.tm === myTeam ? [60, 40, 60, 40, 120] : 200); } catch {}
-  } else if (e.e === 'stun' && e.id === meId) {
-    banner('SPUN OUT!', '', 800, '#F2C230');
-    try { navigator.vibrate && navigator.vibrate([30, 30, 30, 30, 80]); } catch {}
-  } else if (e.e === 'end') setTimeout(setSticky, 50);
+  if (!joined || !pilot) return;
+  pilot.event(e);
+  if (e.e === 'end') setTimeout(setSticky, 50);
 }
 
-let lastT = performance.now();
+let lastT = performance.now(), tipT = 0;
 function frame(t) {
-  const dt = Math.min(0.05, (t - lastT) / 1000);
+  const dt = Math.min(0.1, (t - lastT) / 1000);
   lastT = t;
-  if (!$('pad').hidden) {
-    renderer.draw(interp.sample(), roster, meId, dt);
-    const left = Math.max(0, cdUntil - performance.now());
-    const btn = $('boost');
-    btn.style.setProperty('--cd', String(1 - left / 1300));
-    btn.classList.toggle('wait', left > 0);
+  if (!$('pad').hidden && pilot) {
+    pilot.rtt = net.rtt || 80;
+    pilot.frame({ dt, st: interp.sample(), latest: interp.latest(), roster });
+    tipT -= dt;
+    if (tipT <= 0) { tipT = 0.25; paintTip(interp.latest()); }
   }
   requestAnimationFrame(frame);
 }

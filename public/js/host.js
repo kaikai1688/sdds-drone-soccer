@@ -1,10 +1,11 @@
 // Big screen: shows the match, the QR codes and the station controls.
 
-import { Net, Interp } from './net.js';
-import { Renderer, rosterMap } from './render.js';
-import { sfx, unlockAudio, setSound, soundOn } from './audio.js';
+import { Net, Interp, rosterMap } from './net.js';
+import { World3D, canWebGL } from './world3d.js';
+import { Radar } from './radar.js';
+import { sfx, hum, unlockAudio, setSound, soundOn } from './audio.js';
 import { qrcode } from './vendor/qrcode.mjs';
-import { PHASE, TEAMS, FIELD } from '/shared/field.js';
+import { PHASE, TEAMS, F_CRASH } from '/shared/field.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -17,19 +18,27 @@ const ROUNDS = [[1, 2], [3, 4], [5, 6], [1, 3], [2, 5], [4, 6]];
 
 let roster = new Map(), meta = null, admin = false, lastSnapPhase = -1, showQr = false;
 const interp = new Interp(90);
-const renderer = new Renderer($('cv'), { mode: 'host' });
+
+// The 3D arena; a flat map from above if this computer can't do WebGL.
+let world = null, flat = null;
+try { if (canWebGL()) world = new World3D($('cv'), { kind: 'host' }); } catch (err) { console.warn('3D view unavailable:', err); }
+if (!world) {
+  const fresh = $('cv').cloneNode(false);
+  $('cv').replaceWith(fresh);
+  flat = new Radar(fresh, { full: true });
+}
 
 // ---------- layout: the overlay is a 1920x1080 stage scaled to the window ----------
 function fit() {
   const s = Math.min(innerWidth / 1920, innerHeight / 1080);
   $('stage').style.setProperty('--s', s);
-  const stageTop = (innerHeight - 1080 * s) / 2;
-  renderer.opts.top = stageTop + 122 * s;
-  renderer.opts.bottom = 8;
-  renderer.resize();
 }
 addEventListener('resize', fit);
 fit();
+
+// Render's free plan sleeps after 15 minutes without visitors: while this
+// screen is open, check in now and then so the game stays awake.
+setInterval(() => { fetch('/healthz', { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
 
 // ---------- QR codes ----------
 const params = new URLSearchParams(location.search);
@@ -250,7 +259,26 @@ function fmt(sec) {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
+let carrierKey = '';
+function paintCarrier(s) {
+  // who has the Star, and how long they can still keep it
+  const c = s.st[3];
+  const r = c && s.p === PHASE.PLAY ? roster.get(c) : null;
+  const key = r ? `${c}:${s.st[4]}` : '';
+  if (key === carrierKey) return;
+  carrierKey = key;
+  const el = $('carrier');
+  el.hidden = !r;
+  if (!r) return;
+  const tm = TEAMS[r.tm];
+  el.style.background = tm.color;
+  $('carName').textContent = r.bot ? `${meta ? meta.names[r.tm] : tm.name} BOT` : r.n;
+  $('carT').textContent = `${s.st[4]}s`;
+  el.classList.toggle('low', s.st[4] <= 3);
+}
+
 function onSnap(s) {
+  paintCarrier(s);
   $('s0').textContent = s.sc[0];
   $('s1').textContent = s.sc[1];
   $('clock').textContent = s.p === PHASE.LOBBY ? fmt(meta ? meta.dur : 180) : fmt(s.tl);
@@ -281,27 +309,53 @@ function onEvent(e) {
     case 'goal': {
       const t = TEAMS[e.tm];
       const nm = meta ? meta.names[e.tm] : t.name;
-      banner('GOAL!', e.own ? `Own goal · point to ${nm}` : e.n && e.n !== 'BOT' ? `${e.n} scores for ${nm}` : `${nm} scores`, 2300, t.light);
-      const x = e.tm === 0 ? FIELD.W + 20 : -20;
-      renderer.burst(x, FIELD.H / 2, [t.color, t.light, '#FFFFFF', '#F2C230'], 110, 700);
-      renderer.flashTeam(e.tm);
+      banner('GOAL!', e.n && e.n !== 'BOT' ? `${e.n} scores for ${nm}` : `${nm} scores`, 2300, t.light);
+      if (world) world.goal(e.tm);
       sfx.goal();
       break;
     }
     case 'end': sfx.whistle(true); break;
-    case 'kick': sfx.kick(e.p === 2 ? 1 : 0.55); break;
     case 'bump': sfx.bump(); break;
-    case 'stun': sfx.stun(); break;
+    case 'crash': {
+      sfx.crash();
+      const v = roster.get(e.id), b = roster.get(e.by);
+      if (v && b && (!v.bot || !b.bot)) smallNote(`${b.bot ? 'A bot' : b.n} crashed ${v.bot ? 'a bot' : v.n}!`, TEAMS[b.tm].light);
+      break;
+    }
+    case 'grab': sfx.grab(); break;
+    case 'drop': sfx.drop(); break;
     case 'boost': sfx.boost(); break;
-    case 'practice': sfx.kick(0.4); break;
+    case 'practice': sfx.grab(); break;
   }
+}
+
+let noteTimer = 0;
+function smallNote(text, color) {
+  const el = $('note');
+  el.textContent = text;
+  el.style.color = color || '#fff';
+  el.hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { el.hidden = true; }, 1800);
 }
 
 let lastT = performance.now();
 function frame(t) {
   const dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
-  renderer.draw(interp.sample(), roster, null, dt);
+  const st = interp.sample();
+  // light up the hoop under attack when someone carries the Star
+  const c = st && st.st[3] ? roster.get(st.st[3]) : null;
+  const hl = { target: -1, danger: c ? 1 - c.tm : -1 };
+  if (world) world.frame({ st, roster, view: 'tv', dt, hl });
+  else flat.draw({ st, roster, yaw: -Math.PI / 2, hl, dt });
+  // the buzz of the drones follows how fast they fly
+  if (st && !st.pz && st.p !== PHASE.COUNTDOWN && soundOn) {
+    let sp = 0, n = 0;
+    for (const d of st.d) if (!(d[8] & F_CRASH)) { sp += Math.hypot(d[4], d[5], d[6]); n++; }
+    hum.set(n ? 0.15 + 0.5 * Math.min(1, sp / n / 450) : 0, sp / Math.max(1, n) / 520);
+  } else hum.set(0);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+window.__world = world;   // for automated tests

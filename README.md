@@ -1,11 +1,31 @@
 # SDDS Drone Soccer 5v5
 
-A party game for one station. Players scan a QR code, type their name and get a joystick and a BOOST button on their phone. The match shows on a big screen (laptop + projector or TV) and on every phone. Two groups of 5 play a 3-minute match. If a group is short, bots fill the empty spots.
+A 3D drone party game for one station. Players scan a QR code, type their name and fly a caged drone from their phone. The arena shows in 3D on a big screen (laptop + projector or TV) and on every phone, from each pilot's own camera. Two groups of 5 play a 3-minute match. If a group is short, bots fill the empty spots.
 
-- Left thumb: drag to fly. Right thumb: BOOST to dash.
-- BOOST into the ball to shoot. BOOST into a rival drone to spin it out for a moment.
-- If it's a draw when time runs out, there's a golden goal (up to 1 minute). If nobody scores, it stays a draw.
-- Nothing to install for players. Any phone browser works (iPhone or Android).
+Nothing to install for players. Any phone browser works (iPhone or Android). A phone that can't draw 3D gets a flat map instead and can still play.
+
+## How to play
+
+It works like real drone soccer. Each team has a hoop at its end of the arena, and you score by flying through the other team's hoop. Here, the drone that scores is the one carrying the golden **★ Star**.
+
+- **Grab the Star** by flying into it, then fly it through the rival hoop. Green attacks the red hoop; red attacks the green hoop.
+- **No BOOST while you carry the Star.** It's heavy, so you also fly a little slower.
+- **The Star slips away after 12 seconds** if you haven't scored, so go for the hoop.
+- **BOOST into a rival to cut its motors.** It drops for about a second, then reboots. Ram the Star carrier hard enough and the Star comes loose.
+- **Downwash:** hover right above a rival and your propeller wind pushes it down.
+- **Goal zone:** you may stay only 3 seconds in the bubble around your own hoop, then you get pushed out. No parking in front of the hoop.
+- A draw at full time goes to golden goal (up to 1 minute). If nobody scores, it stays a draw.
+
+## Phone controls
+
+- **Left thumb: fly and turn.** Drag up to fly forward, down to fly back, left or right to turn. The stick appears wherever you put your thumb, and a small push is enough.
+- **Right thumb: up and down.** Slide up to climb, down to drop. Let go and the drone holds its height.
+- **BOOST:** a short dash. It takes a moment to recharge.
+- **Camera button** (top right): CHASE (behind your drone), FPV (the drone's own camera) or TOP (from above, your attack direction up). In TOP view the drone flies the way you drag.
+- Turn the phone sideways for a full-screen view.
+- The ALT bar on the left shows your height and lights up when you're level with the hoop. The radar shows everyone, and arrows point to the Star and the hoop when they're off screen.
+
+On a computer, `/demo` also works with the keyboard: W/S or ↑/↓ forward and back, A/D or ←/→ turn, E up, Q down, Space BOOST, V camera.
 
 ## Does it cost anything?
 
@@ -72,14 +92,29 @@ The Round buttons on the big screen follow this table.
 ## Changing things
 
 - Host PIN: set `HOST_PIN` in Render (Environment tab) or before `npm start`.
-- Game feel (speed, boost, goal size): `TUNE` at the top of `shared/sim.js` and `FIELD` in `shared/field.js`.
-- `npm test` plays a bots-only match in about 0.2 seconds to check nothing is broken.
+- Game feel: `TUNE` at the top of `shared/sim.js` (speed, BOOST, how long the Star can be held, goal-zone time). Arena and hoop sizes: `ARENA` and `RING` in `shared/field.js`.
+- `npm test` plays bots-only matches in under a second to check nothing is broken. With the server running locally, `node test/load.mjs` connects 10 test phones.
+- Every push to `main` on GitHub goes live on Render by itself in about 3 minutes.
+
+## Going back to the old 2D game
+
+The earlier 2D version is kept on the `classic-2d` branch on GitHub.
+
+- Quickest: in Render, open the service, go to **Events**, find a deploy from before the 3D update and press **Rollback**.
+- Or: in Render, go to **Settings**, set **Branch** to `classic-2d` and save. Set it back to `main` to return to 3D.
 
 ## Files
 
-- `server.js`: runs the match and connects the phones to the big screen.
-- `shared/sim.js`: the game itself (physics, bots, scoring, golden goal).
+- `server.js`: runs the match 60 times a second and sends it to the phones and the big screen.
+- `shared/sim.js`: the game itself (drone flight, bots, the Star, scoring, golden goal). Each phone runs the same flight code for its own drone, so the controls react at once even on a slow connection.
+- `shared/field.js`: arena, hoop and team settings.
+- `public/js/world3d.js`: the 3D arena, drones and cameras.
+- `public/js/pilot.js`: the pilot's screen (camera views, ALT bar, arrows, messages).
+- `public/js/controls.js`: the thumb stick, the up/down slider, BOOST and the keyboard.
+- `public/js/radar.js`: the radar, and the flat map for devices without 3D.
 - `public/host.html`, `public/js/host.js`: the big screen.
 - `public/index.html`, `public/js/player.js`: the phone controller.
 - `public/demo.html`, `public/js/demo.js`: solo practice.
-- Fonts: Anton and Poppins (SIL Open Font License, see `public/fonts`). QR codes: qrcode-generator by Kazuhiko Arase (MIT).
+- `public/js/net.js`, `public/js/audio.js`: the connection and the sound.
+- `public/js/vendor/three.min.js`: the parts of three.js the game uses. Rebuild it with `npm i --no-save three@0.187.0 esbuild && node scripts/build-three.mjs`.
+- Fonts: Anton and Poppins (SIL Open Font License, see `public/fonts`). QR codes: qrcode-generator by Kazuhiko Arase (MIT). 3D: three.js (MIT).

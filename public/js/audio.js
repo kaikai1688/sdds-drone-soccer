@@ -14,7 +14,7 @@ export function unlockAudio() {
   }
   if (ac.state === 'suspended') ac.resume();
 }
-export function setSound(on) { soundOn = on; }
+export function setSound(on) { soundOn = on; if (!on) hum.set(0); }
 
 function tone(type, f0, f1, dur, vol, when = 0) {
   if (!ac || !soundOn) return;
@@ -69,5 +69,43 @@ export const sfx = {
   kick(p = 1) { noise(0.05, 0.25 * p, 900); tone('sine', 160, 60, 0.09, 0.3 * p); },
   bump() { tone('sine', 110, 55, 0.12, 0.25); },
   stun() { tone('triangle', 700, 180, 0.35, 0.22); },
-  boost() { noise(0.18, 0.08, 3000); },
+  boost() { noise(0.18, 0.08, 3000); tone('sawtooth', 220, 660, 0.18, 0.05); },
+  // motors cut out, then the cage hits the floor
+  crash() { tone('sawtooth', 520, 70, 0.55, 0.1); noise(0.3, 0.32, 600, 0.12); },
+  grab() { tone('sine', 880, 880, 0.09, 0.2); tone('sine', 1320, 1320, 0.1, 0.18, 0.07); tone('sine', 1760, 1760, 0.16, 0.16, 0.14); },
+  drop() { tone('triangle', 660, 220, 0.32, 0.2); },
+};
+
+// The buzz of propellers: two slightly detuned saws through a soft filter.
+// level 0..1 is how hard the motors work, speed 0..1 raises the pitch a little.
+let hn = null;
+export const hum = {
+  set(level, speed = 0) {
+    if (!ac) return;
+    if (!hn) {
+      if (!level) return;
+      const t = ac.currentTime;
+      const g = ac.createGain(); g.gain.value = 0;
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 0.7;
+      const o1 = ac.createOscillator(), o2 = ac.createOscillator();
+      o1.type = 'sawtooth'; o2.type = 'sawtooth';
+      o1.frequency.value = 120; o2.frequency.value = 123;
+      // a fast wobble, like blades beating
+      const lfo = ac.createOscillator(), lg = ac.createGain();
+      lfo.frequency.value = 23; lg.gain.value = 0.25;
+      const am = ac.createGain(); am.gain.value = 0.75;
+      lfo.connect(lg); lg.connect(am.gain);
+      o1.connect(f); o2.connect(f); f.connect(am); am.connect(g); g.connect(master);
+      o1.start(t); o2.start(t); lfo.start(t);
+      hn = { g, f, o1, o2, lv: -1, p: 0 };
+    }
+    const t = ac.currentTime, lv = soundOn ? Math.max(0, Math.min(1, level)) : 0;
+    const p = 105 + 55 * lv + 45 * Math.min(1, speed);
+    if (Math.abs(lv - hn.lv) < 0.02 && Math.abs(p - hn.p) < 1.5) return;   // nothing new to schedule
+    hn.lv = lv; hn.p = p;
+    hn.g.gain.setTargetAtTime(lv * 0.09, t, 0.06);
+    hn.o1.frequency.setTargetAtTime(p, t, 0.08);
+    hn.o2.frequency.setTargetAtTime(p * 1.025, t, 0.08);
+    hn.f.frequency.setTargetAtTime(450 + 1100 * lv, t, 0.08);
+  },
 };

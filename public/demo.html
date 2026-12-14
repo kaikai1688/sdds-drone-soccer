@@ -5,46 +5,71 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#101512">
 <title>Drone Soccer 5v5 · Solo practice</title>
-<meta name="claude:search" content="A top-down drone soccer game on an icy Christmas rink. You fly one green quadcopter with an on-screen joystick or the keyboard, boost into a gold ornament ball to shoot, and ram red drones to spin them out, alongside four bot teammates against five bots. Solo practice for a 5 v 5 party game where every drone is a phone.">
+<meta name="claude:search" content="A 3D drone soccer game in a netted Christmas arena. You fly a caged quadcopter in chase, first-person or top view with on-screen sticks or the keyboard, grab a gold Star and fly it through the rival hoop, and ram red drones to cut their motors, alongside four bot teammates against five bots. Solo practice for a 5 v 5 party game where every drone is a phone.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231E9E45%22/%3E%3C/svg%3E">
+<link rel="modulepreload" href="/js/vendor/three.min.js">
 <link rel="stylesheet" href="/css/pad.css">
 <style>
-#start { position: fixed; inset: 0; z-index: 10; background: rgba(16,21,18,0.94); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 26px; gap: 12px; overflow-y: auto; }
-#start h1 { font-size: 58px; }
-#start p { font-size: 18px; line-height: 1.5; max-width: 520px; margin: 0; }
+#start { position: fixed; inset: 0; z-index: 10; background: rgba(16,21,18,0.93); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 12px; overflow-y: auto; touch-action: pan-y; }
+#start h1 { font-size: 54px; }
+#start p { font-size: 17px; line-height: 1.5; max-width: 560px; margin: 0; }
 #start p b { color: var(--lime); }
-#start .big { padding: 16px 48px; margin-top: 10px; }
+#start p b.gold { color: var(--gold); }
+#start .big { padding: 14px 44px; margin-top: 8px; }
 #start .res { font-family: Anton, Impact, sans-serif; font-size: 40px; color: #fff; }
-.keys { font-weight: 600; }
+.keys { display: none; }
+#keysHelp { display: none; position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-weight: 600; font-size: 14px; background: rgba(16,21,18,0.8); padding: 6px 14px; border-radius: 10px; white-space: nowrap; pointer-events: none; }
+@media (orientation: landscape) and (max-height: 430px) { #start { justify-content: flex-start; } #start h1 { font-size: 40px; } }
+/* computer with a mouse: big view, keyboard only */
 @media (pointer: fine) and (min-width: 900px) {
   #info, #ctrl { display: none; }
-  #view { flex: 1 1 auto; aspect-ratio: auto; }
-  #hud { padding: 12px 20px; }
-  .who, #clock { font-size: 22px; } .sb { font-size: 34px; }
+  #view { flex: 1 1 auto; height: auto; }
+  #hud { padding: 10px 18px; }
+  .who, #clock { font-size: 20px; } .sb { font-size: 32px; }
+  .tool { font-size: 15px; padding: 8px 14px; }
+  .keys { display: block; }
+  #keysHelp { display: block; }
+  #radar { width: 130px; height: 130px; top: 14px; right: 14px; }
+  #banner .b1 { font-size: 90px; } #banner .b2 { font-size: 22px; }
+  #tags span { font-size: 17px; }
 }
 </style>
 </head>
 <body>
 <section id="pad">
   <header id="hud">
-    <div class="who"><i class="dot"></i><span>YOU</span><em class="atk">ATTACK →</em></div>
+    <div class="who"><i class="dot"></i><span>YOU</span></div>
     <div class="sb"><i class="tn g"></i><span id="s0">0</span><span id="clock">2:00</span><span id="s1">0</span><i class="tn r"></i></div>
+    <div class="tools"><button id="viewBtn" class="tool">CHASE</button><button id="sndBtn" class="tool" aria-label="Sound">🔊</button></div>
   </header>
-  <div id="view"><canvas id="cv"></canvas><div id="banner"></div></div>
-  <div id="info"><p id="atkBig">Score in the <b style="color:#D8283F">RED</b> goal →</p><p id="tip">You + 4 bots vs 5 bots. Drag on the left to fly, tap BOOST to dash.</p></div>
+  <div id="view">
+    <canvas id="cv"></canvas>
+    <div id="alt"><span id="altHoop"></span><span id="altMe"></span><em>ALT</em></div>
+    <canvas id="radar"></canvas>
+    <div id="tags"><span id="tag" hidden></span><span id="warn" hidden>LEAVE YOUR GOAL ZONE!</span></div>
+    <b id="mkStar" class="mk" hidden><i></i><span>★</span></b>
+    <b id="mkHoop" class="mk hoop" hidden><i></i><span>◎</span></b>
+    <div id="banner"></div>
+    <div id="keysHelp">W S forward/back · A D turn · E up · Q down · Space BOOST · V camera</div>
+  </div>
+  <div id="info"><p id="tip">You + 4 bots vs 5 bots. Grab the ★ and fly it through the red hoop.</p></div>
   <div id="ctrl">
-    <div id="zone"><div id="base"><div id="knob"></div></div><span class="zl">DRAG TO FLY</span></div>
-    <div id="bwrap"><button id="boost">BOOST</button></div>
+    <div id="zone"><div id="base"><div id="knob"></div></div><span class="zl" id="zl">FLY · TURN</span></div>
+    <div id="rcol">
+      <div id="lift"><div id="lbase"><b class="up">▲</b><div id="lknob"></div><b class="dn">▼</b></div><span class="zl">UP · DOWN</span></div>
+      <div id="bwrap"><button id="boost"><span id="boostTxt">BOOST</span></button></div>
+    </div>
   </div>
 </section>
 <div id="start">
   <p class="kick">SDDS CHRISTMAS CUP · SOLO PRACTICE</p>
   <h1>DRONE SOCCER <span>5v5</span></h1>
   <p class="res" id="res" hidden></p>
-  <p>You fly the green drone with the yellow ring. Your 4 teammates and the red team are bots. At the party, every drone is a real person on their phone.</p>
-  <p><b>Phone:</b> drag on the left to fly, tap BOOST to dash.<br><span class="keys"><b>Keyboard:</b> WASD or arrows to fly, Space to boost.</span></p>
-  <p><b>Tips:</b> BOOST into the ball to shoot. BOOST into a red drone to spin it out.</p>
-  <button class="big" id="play">PLAY 2-MINUTE MATCH</button>
+  <p>You fly the green drone. Grab the gold <b class="gold">★ Star</b> and fly it through the <b style="color:#FF9AA6">red hoop</b>. Your 4 teammates and the red team are bots. At the party, every drone is a real person on their phone.</p>
+  <p><b>Phone:</b> left thumb flies and turns, right thumb slides up and down, BOOST to dash.</p>
+  <p class="keys"><b>Keyboard:</b> W/S or ↑/↓ forward and back, A/D or ←/→ turn, E up, Q down, Space BOOST, V camera.</p>
+  <p><b>Rules:</b> no BOOST while you carry the Star, and it slips away after 12 s. BOOST into a red drone to cut its motors.</p>
+  <button class="big" id="play">FLY A 2-MINUTE MATCH</button>
 </div>
 <script type="module" src="/js/demo.js"></script>
 </body>

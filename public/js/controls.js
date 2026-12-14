@@ -1,92 +1,184 @@
-// Phone controls: a floating joystick (put your thumb anywhere in the zone)
-// and a BOOST button. Keyboard works too: WASD / arrows to fly, Space to boost.
+// Flight controls for two thumbs, or a keyboard.
+//  Left thumb: a stick that appears where you touch. Up and down fly forward
+//    and back, left and right turn the drone (in the top view the drone flies
+//    the way you push on screen instead).
+//  Right thumb: the lift slider (push up to climb, down to dive, let go and the
+//    drone holds its height) and the BOOST button.
+//  Keys: W S A D or the arrows fly and turn, E climbs, Q dives, Space is BOOST,
+//    V changes the camera.
+//
+// The stick is small and light on purpose: full power at 85% of the throw, a
+// tiny dead zone, and it follows your thumb if you go past the edge, so you
+// can swing straight to the other side.
 
-export function makeControls({ zone, base, knob, boostBtn, onMove, onBoost }) {
-  let pid = null, ox = 0, oy = 0, vx = 0, vy = 0;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// dead zone, then straight up to full output at 85% of the throw
+function shape(v, dead) {
+  const a = Math.abs(v);
+  if (a <= dead) return 0;
+  return Math.sign(v) * Math.min(1, (a - dead) / (0.85 - dead));
+}
+
+const KEYS = {
+  KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back',
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  KeyE: 'up', KeyR: 'up', PageUp: 'up', KeyQ: 'down', KeyF: 'down', PageDown: 'down',
+};
+
+// el: { root, zone, base, knob, lift, lbase, lknob, boost }
+// cb: { onBoost(), onView() }
+export function makeControls(el, cb) {
+  const out = { sx: 0, sy: 0, lift: 0 };
   const keys = new Set();
-  const radius = () => Math.max(46, Math.min(80, Math.min(innerWidth, innerHeight) * 0.13));
+  const kb = { sx: 0, sy: 0, lift: 0 };   // keyboard values, eased in
 
-  function emit() {
-    let x = vx, y = vy;
-    if (pid === null && keys.size) {
-      x = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-      y = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0);
-      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-    }
-    onMove(x, y);
+  // ---------- the stick ----------
+  let sp = null, ox = 0, oy = 0, tx = 0, ty = 0;
+  const stickR = () => clamp(Math.min(innerWidth, innerHeight) * 0.085, 36, 56);
+  const land = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+  function sizeStick() {
+    const R = stickR();
+    el.base.style.width = el.base.style.height = `${R * 2}px`;
+    el.base.style.left = el.base.style.top = `${-R}px`;
+    const kr = Math.round(R * 0.5);
+    el.knob.style.width = el.knob.style.height = `${kr * 2}px`;
+    el.knob.style.left = el.knob.style.top = `${R - kr}px`;
   }
-
-  function place(x, y, kx, ky) {
-    base.style.transform = `translate(${x}px, ${y}px)`;
-    knob.style.transform = `translate(${kx}px, ${ky}px)`;
+  function placeStick(x, y, kx, ky) {
+    el.base.style.transform = `translate(${x}px, ${y}px)`;
+    el.knob.style.transform = `translate(${kx}px, ${ky}px)`;
   }
-  function rest() {
-    const r = zone.getBoundingClientRect();
-    base.classList.remove('active');
-    const land = matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
-    place(r.width * (land ? 0.36 : 0.5), r.height * (land ? 0.72 : 0.5), 0, 0);
+  function restStick() {
+    const r = el.zone.getBoundingClientRect();
+    el.base.classList.remove('active');
+    placeStick(r.width * (land() ? 0.4 : 0.5), r.height * (land() ? 0.66 : 0.5), 0, 0);
   }
-
-  zone.addEventListener('pointerdown', (e) => {
-    if (pid !== null) return;
-    e.preventDefault();
-    pid = e.pointerId;
-    try { zone.setPointerCapture(pid); } catch {}
-    const r = zone.getBoundingClientRect();
-    ox = e.clientX - r.left; oy = e.clientY - r.top;
-    base.classList.add('active');
-    place(ox, oy, 0, 0);
-    vx = vy = 0; emit();
-  });
-  zone.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pid) return;
-    e.preventDefault();
-    const r = zone.getBoundingClientRect();
+  function moveStick(e) {
+    const r = el.zone.getBoundingClientRect();
     let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy;
-    const R = radius();
+    const R = stickR();
     const len = Math.hypot(dx, dy);
-    if (len > R) { dx *= R / len; dy *= R / len; }
-    place(ox, oy, dx, dy);
-    const l2 = Math.hypot(dx, dy);
-    let m = Math.min(1, l2 / R);
-    m = m < 0.12 ? 0 : (m - 0.12) / 0.88;   // small dead zone in the middle
-    vx = l2 ? (dx / l2) * m : 0;
-    vy = l2 ? (dy / l2) * m : 0;
-    emit();
-  });
-  const end = (e) => {
-    if (e.pointerId !== pid) return;
-    pid = null; vx = vy = 0; rest(); emit();
-  };
-  zone.addEventListener('pointerup', end);
-  zone.addEventListener('pointercancel', end);
-  zone.addEventListener('lostpointercapture', end);
-
-  const press = (e) => {
-    e.preventDefault();
-    boostBtn.classList.add('down');
-    onBoost();
-  };
-  boostBtn.addEventListener('pointerdown', press);
-  const up = () => boostBtn.classList.remove('down');
-  boostBtn.addEventListener('pointerup', up);
-  boostBtn.addEventListener('pointercancel', up);
-  boostBtn.addEventListener('pointerleave', up);
-
-  const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
-  addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); emit(); e.preventDefault(); }
-    else if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'KeyJ') && !e.repeat) { onBoost(); e.preventDefault(); }
-  });
-  addEventListener('keyup', (e) => { if (KEYMAP[e.code]) { keys.delete(KEYMAP[e.code]); emit(); } });
-  addEventListener('blur', () => { keys.clear(); pid = null; vx = vy = 0; rest(); emit(); });
-  addEventListener('resize', rest);
-  // stop the page from scrolling or zooming while you play
-  for (const ev of ['touchmove', 'gesturestart', 'dblclick']) {
-    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    if (len > R) {
+      // past the edge: drag the whole stick along with the thumb
+      ox += (dx / len) * (len - R); oy += (dy / len) * (len - R);
+      dx = (dx / len) * R; dy = (dy / len) * R;
+    }
+    placeStick(ox, oy, dx, dy);
+    tx = shape(dx / R, 0.07);
+    ty = shape(-dy / R, 0.06);
   }
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
-  requestAnimationFrame(rest);
-  return { rest };
+  el.zone.addEventListener('pointerdown', (e) => {
+    if (sp !== null) return;
+    e.preventDefault();
+    sp = e.pointerId;
+    try { el.zone.setPointerCapture(sp); } catch {}
+    const r = el.zone.getBoundingClientRect();
+    ox = e.clientX - r.left; oy = e.clientY - r.top;
+    tx = ty = 0;
+    el.base.classList.add('active');
+    placeStick(ox, oy, 0, 0);
+  });
+  el.zone.addEventListener('pointermove', (e) => { if (e.pointerId === sp) { e.preventDefault(); moveStick(e); } });
+  const endStick = (e) => { if (e.pointerId !== sp) return; sp = null; tx = ty = 0; restStick(); };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.zone.addEventListener(ev, endStick);
+
+  // ---------- the lift slider ----------
+  let lp = null, ly0 = 0, lv = 0;
+  const liftR = () => clamp(Math.min(innerWidth, innerHeight) * 0.085, 34, 54);
+  function sizeLift() {
+    const R = liftR();
+    el.lbase.style.height = `${R * 2 + 40}px`;
+    el.lbase.style.top = `${-R - 20}px`;
+  }
+  function placeLift(x, y, k) {
+    el.lbase.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
+    el.lknob.style.transform = `translate(-50%, ${k}px)`;
+  }
+  let lx0 = 0;
+  function restLift() {
+    const r = el.lift.getBoundingClientRect();
+    el.lbase.classList.remove('active');
+    // landscape: rest just left of the BOOST button, clear of the radar and the middle of the view
+    if (land()) {
+      const b = el.boost.getBoundingClientRect();
+      const half = (el.lbase.offsetWidth || 70) / 2;
+      const x = b.width ? b.left - r.left - half - 22 : r.width * 0.5;
+      const y = b.height ? b.top - r.top + b.height * 0.25 : r.height * 0.66;
+      placeLift(Math.max(half + 6, x), y, 0);
+    } else placeLift(r.width * 0.5, r.height * 0.5, 0);
+  }
+  el.lift.addEventListener('pointerdown', (e) => {
+    if (lp !== null) return;
+    e.preventDefault();
+    lp = e.pointerId;
+    try { el.lift.setPointerCapture(lp); } catch {}
+    const r = el.lift.getBoundingClientRect();
+    lx0 = e.clientX - r.left;
+    ly0 = e.clientY - r.top;
+    lv = 0;
+    el.lbase.classList.add('active');
+    placeLift(lx0, ly0, 0);
+  });
+  el.lift.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lp) return;
+    e.preventDefault();
+    let dy = e.clientY - el.lift.getBoundingClientRect().top - ly0;
+    const R = liftR();
+    if (Math.abs(dy) > R) { ly0 += dy - Math.sign(dy) * R; dy = Math.sign(dy) * R; }
+    placeLift(lx0, ly0, dy);
+    lv = shape(-dy / R, 0.1);
+  });
+  const endLift = (e) => { if (e.pointerId !== lp) return; lp = null; lv = 0; restLift(); };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.lift.addEventListener(ev, endLift);
+
+  // ---------- BOOST ----------
+  el.boost.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.boost.classList.add('down');
+    cb.onBoost();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.boost.addEventListener(ev, () => el.boost.classList.remove('down'));
+
+  // ---------- keyboard ----------
+  const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+  addEventListener('keydown', (e) => {
+    if (typing(e) || e.metaKey || e.ctrlKey) return;
+    if (KEYS[e.code]) { keys.add(KEYS[e.code]); e.preventDefault(); }
+    else if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyJ') && !e.repeat) { cb.onBoost(); e.preventDefault(); }
+    else if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat) cb.onView && cb.onView();
+  });
+  addEventListener('keyup', (e) => { if (KEYS[e.code]) keys.delete(KEYS[e.code]); });
+  addEventListener('blur', () => {
+    keys.clear();
+    if (sp !== null) { sp = null; tx = ty = 0; restStick(); }
+    if (lp !== null) { lp = null; lv = 0; restLift(); }
+  });
+
+  function layout() { sizeStick(); sizeLift(); if (sp === null) restStick(); if (lp === null) restLift(); }
+  addEventListener('resize', layout);
+  addEventListener('orientationchange', () => setTimeout(layout, 300));
+  requestAnimationFrame(layout);
+
+  // stop the page from scrolling or zooming while you fly
+  const inside = (e) => el.root && el.root.contains(e.target);
+  for (const ev of ['touchmove', 'gesturestart', 'dblclick']) {
+    document.addEventListener(ev, (e) => { if (inside(e)) e.preventDefault(); }, { passive: false });
+  }
+  document.addEventListener('contextmenu', (e) => { if (inside(e)) e.preventDefault(); });
+
+  // Call once a frame: returns the current controls, sx/sy/lift in -1..1.
+  function read(dt) {
+    const k = 1 - Math.exp(-14 * dt);
+    const want = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
+    kb.sx += (want('right', 'left') - kb.sx) * k;
+    kb.sy += (want('fwd', 'back') - kb.sy) * k;
+    kb.lift += (want('up', 'down') - kb.lift) * k;
+    const snap = (v) => (Math.abs(v) < 0.02 ? 0 : v);
+    out.sx = sp !== null ? tx : snap(kb.sx);
+    out.sy = sp !== null ? ty : snap(kb.sy);
+    out.lift = lp !== null ? lv : snap(kb.lift);
+    return out;
+  }
+  return { read, layout, usingKeys: () => keys.size > 0 };
 }

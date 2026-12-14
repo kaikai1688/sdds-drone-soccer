@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drone Soccer 5v5 · Big screen</title>
+<link rel="modulepreload" href="/js/vendor/three.min.js">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231E9E45%22/%3E%3C/svg%3E">
 <style>
 @font-face { font-family: Anton; src: url(/fonts/anton.woff2) format('woff2'); }
@@ -27,6 +28,15 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #score .sc { font-family: Anton, Impact, sans-serif; font-size: 66px; width: 110px; display: flex; align-items: center; justify-content: center; }
 #score .clk { font-weight: 700; font-size: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 170px; background: var(--ink2); line-height: 1; }
 #score .clk small { font-size: 18px; letter-spacing: 0.14em; color: var(--gold); margin-top: 6px; }
+
+/* who has the Star */
+#carrier { position: absolute; top: 122px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 12px 6px 22px; border-radius: 14px; font-weight: 700; font-size: 30px; box-shadow: 0 4px 0 rgba(0,0,0,0.35); pointer-events: none; white-space: nowrap; }
+#carrier .st { color: #FFD45A; font-size: 34px; font-family: Arial, sans-serif; }
+#carT { background: rgba(16,21,18,0.55); padding: 0 12px; border-radius: 10px; min-width: 64px; text-align: center; }
+#carrier.low #carT { background: #FF8A3D; color: var(--ink); }
+#note { position: absolute; top: 196px; left: 50%; transform: translateX(-50%); font-weight: 700; font-size: 30px; background: rgba(16,21,18,0.85); padding: 6px 20px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
+.rules { font-size: 23px; line-height: 1.4; margin: 0; }
+.rules b { color: #FFD45A; }
 
 /* banner */
 #banner { position: absolute; left: 0; right: 0; top: 330px; text-align: center; pointer-events: none; }
@@ -109,6 +119,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 25px; font-weight
     <div class="clk"><span id="clock">3:00</span><small id="clkL">WARM UP</small></div>
     <div class="sc" id="s1">0</div><div class="nm n1" id="n1">RED</div>
   </div>
+  <div id="carrier" hidden><span class="st">★</span><span id="carName"></span><span id="carT"></span></div>
+  <div id="note" hidden></div>
   <div id="banner"></div>
 
   <div id="lobby" class="panel">
@@ -121,6 +133,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 25px; font-weight
     <div class="mid">
       <p class="kick">SDDS CHRISTMAS CUP</p>
       <h1 class="title">DRONE SOCCER <span>5v5</span></h1>
+      <p class="rules">Grab the <b>★ Star</b> and fly it through the other team's hoop. BOOST into a rival to cut their motors. No BOOST while you carry the Star.</p>
       <p class="warn" id="localWarn" hidden>This page is open on localhost, so phones can't reach it. Open the public link instead.</p>
       <div id="adminUI">
         <button class="start" id="startBtn" style="width:100%">START MATCH</button>

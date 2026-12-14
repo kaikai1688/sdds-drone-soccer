@@ -28,12 +28,12 @@ host.send(JSON.stringify({ t: 'a', cmd: 'start' }));
 const cpu0 = process.cpuUsage();
 const t0 = performance.now();
 let seq = 0;
-const timer = setInterval(() => {   // every phone sends input 20 times a second
+const timer = setInterval(() => {   // every phone sends input 30 times a second
   for (const ws of players) {
     const a = Math.random() * 6.28;
-    ws.send(JSON.stringify({ t: 'in', x: Math.cos(a), y: Math.sin(a), b: Math.random() < 0.05 ? ++seq : seq }));
+    ws.send(JSON.stringify({ t: 'in', x: Math.cos(a), y: Math.sin(a), z: Math.random() * 2 - 1, h: a, b: Math.random() < 0.05 ? ++seq : seq }));
   }
-}, 50);
+}, 33);
 await sleep(8000);
 // drop one player and bring it back within the grace period
 players[2].terminate();

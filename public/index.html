@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#101512">
 <title>Drone Soccer 5v5 · SDDS</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231E9E45%22/%3E%3C/svg%3E">
+<link rel="modulepreload" href="/js/vendor/three.min.js">
 <link rel="stylesheet" href="/css/pad.css">
 </head>
 <body>
@@ -21,19 +22,36 @@
   <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" enterkeyhint="go" placeholder="e.g. Daniel">
   <button id="go" class="big">JOIN GREEN</button>
   <p id="joinErr" class="err"></p>
-  <p class="how"><b>Left thumb:</b> drag to fly your drone.<br><b>Right thumb:</b> BOOST to dash, blast the ball, or ram a rival to spin them out.<br>Score in the other team’s goal. Watch the big screen or your phone.</p>
+  <div class="how">
+    <p><b>Your phone flies a real-feeling drone</b> in a netted 3D arena. Grab the gold <b class="gold">★ Star</b> and fly it through the other team's hoop to score.</p>
+    <p><b>Left thumb:</b> push up to fly forward, left or right to turn.<br><b>Right thumb:</b> slide up to climb, down to dive. Let go and the drone holds its height.<br><b>BOOST:</b> a quick dash. Ram a rival and their motors cut out.</p>
+    <p>The Star is heavy: no BOOST while you carry it, and it slips away after 12 seconds. Defenders can only stay 3 seconds in their own goal zone.</p>
+    <p class="tip2">Tip: turn your phone sideways for the biggest view.</p>
+  </div>
 </section>
 
 <section id="pad" hidden>
   <header id="hud">
-    <div class="who"><i class="dot"></i><span id="meName"></span><em id="atk" class="atk"></em></div>
+    <div class="who"><i class="dot"></i><span id="meName"></span></div>
     <div class="sb"><i class="tn g"></i><span id="s0">0</span><span id="clock">3:00</span><span id="s1">0</span><i class="tn r"></i></div>
+    <div class="tools"><button id="viewBtn" class="tool">CHASE</button><button id="sndBtn" class="tool" aria-label="Sound">🔊</button></div>
   </header>
-  <div id="view"><canvas id="cv"></canvas><div id="banner"></div></div>
-  <div id="info"><p id="atkBig"></p><p id="tip"></p></div>
+  <div id="view">
+    <canvas id="cv"></canvas>
+    <div id="alt"><span id="altHoop"></span><span id="altMe"></span><em>ALT</em></div>
+    <canvas id="radar"></canvas>
+    <div id="tags"><span id="tag" hidden></span><span id="warn" hidden>LEAVE YOUR GOAL ZONE!</span></div>
+    <b id="mkStar" class="mk" hidden><i></i><span>★</span></b>
+    <b id="mkHoop" class="mk hoop" hidden><i></i><span>◎</span></b>
+    <div id="banner"></div>
+  </div>
+  <div id="info"><p id="tip"></p></div>
   <div id="ctrl">
-    <div id="zone"><div id="base"><div id="knob"></div></div><span class="zl">DRAG TO FLY</span></div>
-    <div id="bwrap"><button id="boost">BOOST</button></div>
+    <div id="zone"><div id="base"><div id="knob"></div></div><span class="zl" id="zl">FLY · TURN</span></div>
+    <div id="rcol">
+      <div id="lift"><div id="lbase"><b class="up">▲</b><div id="lknob"></div><b class="dn">▼</b></div><span class="zl">UP · DOWN</span></div>
+      <div id="bwrap"><button id="boost"><span id="boostTxt">BOOST</span></button></div>
+    </div>
   </div>
 </section>
 
