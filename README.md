@@ -40,7 +40,15 @@ The link changes every time you restart cloudflared, so do this on the day. If b
 4. Press **START MATCH** (or Space). It lasts 3 minutes (2 and 4 are options).
 5. After the final whistle, press **NEXT GROUP**. That clears the phones for the next two groups.
 
-Keys on the big screen: **Space** start / pause, **Q** show the QR codes during a match, **E** end the match now, **F** full screen, **N** next group.
+During a match the big screen shows host buttons in the top-right corner (after you enter the PIN):
+- **PAUSE / RESUME** freezes and restarts the clock.
+- **END MATCH** stops now and counts the current score in the table.
+- **CANCEL MATCH** stops now and goes back to the lobby without counting it (players stay joined).
+- **SHOW QR** shows the join codes for late players.
+
+END and CANCEL need a second tap within 3 seconds, so a stray touch can't stop a match.
+
+Keys on the big screen: **Space** start / pause, **Q** show the QR codes during a match, **E** end the match now, **C** cancel the match, **F** full screen, **N** next group.
 
 - The table on the big screen keeps points across the rounds: 3 for a win, 1 for a draw.
 - If a phone goes to sleep, reopening the page brings the player back to the same drone (within 20 seconds; after that a bot takes over).

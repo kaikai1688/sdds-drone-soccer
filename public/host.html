@@ -91,6 +91,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 25px; font-weight
 #qrc .q.g { border: 8px solid var(--g); } #qrc .q.r { border: 8px solid var(--r); }
 #help { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-weight: 600; font-size: 22px; color: #fff; pointer-events: none; }
 #help span { background: rgba(16,21,18,0.85); padding: 6px 16px; border-radius: 10px; }
+
+/* host controls during a match */
+#ctl { position: absolute; top: 16px; right: 24px; display: flex; flex-direction: column; gap: 10px; width: 250px; }
+#ctl button { font-weight: 700; font-size: 24px; padding: 12px 16px; border-radius: 14px; background: rgba(28,37,32,0.92); color: #fff; border: 3px solid #3A4740; text-align: center; }
+#ctl button.hot { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+#ctl #endMatchBtn.armed { background: var(--r); border-color: var(--r); }
+#ctl #cancelBtn.armed { background: var(--r); border-color: var(--r); }
+#ctl .tip { font-size: 16px; font-weight: 600; text-align: center; color: #fff; margin: 0; background: rgba(16,21,18,0.88); padding: 6px 10px; border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -163,7 +171,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 25px; font-weight
     <div class="q g"><div id="qs0"></div><span id="qn0">GREEN</span></div>
     <div class="q r"><div id="qs1"></div><span id="qn1">RED</span></div>
   </div>
-  <div id="help"><span>Space: start / pause · Q: show QR codes · E: end match · F: full screen</span></div>
+  <div id="help"><span>Space: start / pause · Q: show QR codes · E: end match · C: cancel match · F: full screen</span></div>
+  <div id="ctl" hidden>
+    <button id="pauseBtn">PAUSE</button>
+    <button id="endMatchBtn">END MATCH</button>
+    <button id="cancelBtn">CANCEL MATCH</button>
+    <button id="qrBtn">SHOW QR</button>
+    <p class="tip" id="ctlTip">End match keeps the score. Cancel doesn't count it.</p>
+  </div>
 </div>
 <script type="module" src="/js/host.js"></script>
 </body>

@@ -66,6 +66,7 @@ const net = new Net({
         $('adminUI').hidden = !admin;
         $('pinUI').hidden = admin;
         $('endBtns').hidden = !admin;
+        paintCtl();
         if (!admin && store.get('dsPin')) $('pinErr').textContent = 'That PIN did not work.';
         break;
     }
@@ -80,6 +81,32 @@ $('nextBtn2').onclick = () => cmd('next');
 $('rematchBtn').onclick = () => cmd('start');
 $('lobbyBtn').onclick = () => cmd('lobby');
 $('fsBtn').onclick = toggleFs;
+
+// ---------- in-match host controls ----------
+// End and Cancel need a second tap within 3 s, so a stray touch can't stop a match.
+let armed = null, armTimer = 0;
+function disarm() {
+  armed = null;
+  clearTimeout(armTimer);
+  $('endMatchBtn').classList.remove('armed');
+  $('cancelBtn').classList.remove('armed');
+  $('endMatchBtn').textContent = 'END MATCH';
+  $('cancelBtn').textContent = 'CANCEL MATCH';
+}
+function twoTap(id, label, run) {
+  return () => {
+    if (armed === id) { disarm(); run(); return; }
+    disarm();
+    armed = id;
+    $(id).classList.add('armed');
+    $(id).textContent = label;
+    armTimer = setTimeout(disarm, 3000);
+  };
+}
+$('pauseBtn').onclick = () => cmd('pause');
+$('endMatchBtn').onclick = twoTap('endMatchBtn', 'TAP AGAIN TO END', () => cmd('end'));
+$('cancelBtn').onclick = twoTap('cancelBtn', 'TAP AGAIN TO CANCEL', () => cmd('lobby'));
+$('qrBtn').onclick = () => { showQr = !showQr; paintQrCorner(); };
 for (const b of document.querySelectorAll('[data-dur]')) b.onclick = () => cmd('set', { dur: Number(b.dataset.dur) });
 $('botsChip').onclick = () => meta && cmd('set', { bots: !meta.bots });
 $('goldChip').onclick = () => meta && cmd('set', { gold: !meta.gold });
@@ -122,6 +149,7 @@ addEventListener('keydown', (e) => {
     if (!s || s.p === PHASE.LOBBY || s.p === PHASE.END) cmd('start');
     else cmd('pause');
   } else if (e.code === 'KeyE') cmd('end');
+  else if (e.code === 'KeyC' && s && s.p !== PHASE.LOBBY && s.p !== PHASE.END) cmd('lobby');
   else if (e.code === 'KeyN') cmd('next');
 });
 addEventListener('pointerdown', unlockAudio, { once: true });
@@ -195,11 +223,26 @@ function paintPhase() {
   $('help').hidden = p !== PHASE.LOBBY;
   $('score').style.visibility = p === PHASE.LOBBY || p === PHASE.END ? 'hidden' : 'visible';
   paintQrCorner();
+  paintCtl();
 }
 function paintQrCorner() {
   const s = interp.latest();
   const p = s ? s.p : PHASE.LOBBY;
   $('qrc').hidden = !(showQr && p !== PHASE.LOBBY);
+  $('qrBtn').textContent = showQr ? 'HIDE QR' : 'SHOW QR';
+  $('qrBtn').classList.toggle('hot', showQr);
+}
+let lastPz = -1;
+function paintCtl() {
+  const s = interp.latest();
+  const p = s ? s.p : PHASE.LOBBY;
+  const live = admin && p !== PHASE.LOBBY && p !== PHASE.END;
+  $('ctl').hidden = !live;
+  if (!live) disarm();
+  const pz = s && s.pz ? 1 : 0;
+  lastPz = pz;
+  $('pauseBtn').textContent = pz ? 'RESUME' : 'PAUSE';
+  $('pauseBtn').classList.toggle('hot', !!pz);
 }
 
 function fmt(sec) {
@@ -212,6 +255,7 @@ function onSnap(s) {
   $('s1').textContent = s.sc[1];
   $('clock').textContent = s.p === PHASE.LOBBY ? fmt(meta ? meta.dur : 180) : fmt(s.tl);
   $('clkL').textContent = s.pz ? 'PAUSED' : s.p === PHASE.LOBBY ? 'WARM UP' : s.p === PHASE.END ? 'FULL TIME' : s.gg ? 'GOLDEN GOAL' : '';
+  if ((s.pz ? 1 : 0) !== lastPz) paintCtl();
   if (s.p !== lastSnapPhase) {
     lastSnapPhase = s.p;
     paintPhase();
