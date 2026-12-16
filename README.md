@@ -9,6 +9,8 @@ Nothing to install for players. Any phone browser works (iPhone or Android). A p
 It works like real drone soccer. Each team has a hoop at its end of the arena, and you score by flying through the other team's hoop. Here, the drone that scores is the one carrying the golden **★ Star**.
 
 - **Grab the Star** by flying into it, then fly it through the rival hoop. Green attacks the red hoop; red attacks the green hoop.
+- **Height is automatic.** Your drone climbs or drops to the Star's height by itself (or to the rival carrying it, or to the hoop when you have it), so you only steer left, right, forward and back. Get close to a loose Star and it pulls in to you.
+- **Bots on your team pass to you.** Fly up close to a bot teammate carrying the Star and it hands the Star over.
 - **No BOOST while you carry the Star.** It's heavy, so you also fly a little slower.
 - **The Star slips away after 12 seconds** if you haven't scored, so go for the hoop.
 - **BOOST into a rival to cut its motors.** It drops for about a second, then reboots. Ram the Star carrier hard enough and the Star comes loose.
@@ -19,13 +21,13 @@ It works like real drone soccer. Each team has a hoop at its end of the arena, a
 ## Phone controls
 
 - **Left thumb: fly and turn.** Drag up to fly forward, down to fly back, left or right to turn. The stick appears wherever you put your thumb, and a small push is enough.
-- **Right thumb: up and down.** Slide up to climb, down to drop. Let go and the drone holds its height.
+- **Right thumb: up and down, only if you want.** With your thumb off the slider it says AUTO and turns gold: the drone sets its own height, and the ★ on the ALT bar shows where it's heading. Put your thumb on the slider to fly the height yourself (to hover above a rival, for example). Let go and auto height takes over again after a second.
 - **BOOST:** a short dash. It takes a moment to recharge.
 - **Camera button** (top right): CHASE (behind your drone), FPV (the drone's own camera) or TOP (from above, your attack direction up). In TOP view the drone flies the way you drag.
 - Turn the phone sideways for a full-screen view.
 - The ALT bar on the left shows your height and lights up when you're level with the hoop. The radar shows everyone, and arrows point to the Star and the hoop when they're off screen.
 
-On a computer, `/demo` also works with the keyboard: W/S or ↑/↓ forward and back, A/D or ←/→ turn, E up, Q down, Space BOOST, V camera.
+On a computer, `/demo` also works with the keyboard: W/S or ↑/↓ forward and back, A/D or ←/→ turn, Space BOOST, V camera. Height is automatic; hold E (up) or Q (down) to take over.
 
 ## Does it cost anything?
 
@@ -92,8 +94,8 @@ The Round buttons on the big screen follow this table.
 ## Changing things
 
 - Host PIN: set `HOST_PIN` in Render (Environment tab) or before `npm start`.
-- Game feel: `TUNE` at the top of `shared/sim.js` (speed, BOOST, how long the Star can be held, goal-zone time). Arena and hoop sizes: `ARENA` and `RING` in `shared/field.js`.
-- `npm test` plays bots-only matches in under a second to check nothing is broken. With the server running locally, `node test/load.mjs` connects 10 test phones.
+- Game feel: `TUNE` at the top of `shared/sim.js` (speed, BOOST, how long the Star can be held, goal-zone time, and the help for people: `catchXY`/`catchZ` catch zone, `magnet` pull, `passR` bot passes). Auto height is `autoLiftTarget` and `autoLever` in the same file. Arena and hoop sizes: `ARENA` and `RING` in `shared/field.js`.
+- `npm test` plays bots-only matches in under a second to check nothing is broken. `node test/beginner.mjs` shows how often a beginner-style test pilot gets the Star (a check that the game stays easy). With the server running locally, `node test/load.mjs` connects 10 test phones.
 - Every push to `main` on GitHub goes live on Render by itself in about 3 minutes.
 
 ## Going back to the old 2D game

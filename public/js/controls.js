@@ -2,8 +2,9 @@
 //  Left thumb: a stick that appears where you touch. Up and down fly forward
 //    and back, left and right turn the drone (in the top view the drone flies
 //    the way you push on screen instead).
-//  Right thumb: the lift slider (push up to climb, down to dive, let go and the
-//    drone holds its height) and the BOOST button.
+//  Right thumb: the lift slider (push up to climb, down to dive) and the BOOST
+//    button. With your thumb off the slider, height is automatic (the pilot
+//    code works out the lever and shows it on the slider's knob).
 //  Keys: W S A D or the arrows fly and turn, E climbs, Q dives, Space is BOOST,
 //    V changes the camera.
 //
@@ -26,10 +27,10 @@ const KEYS = {
   KeyE: 'up', KeyR: 'up', PageUp: 'up', KeyQ: 'down', KeyF: 'down', PageDown: 'down',
 };
 
-// el: { root, zone, base, knob, lift, lbase, lknob, boost }
+// el: { root, zone, base, knob, lift, lbase, lknob, llabel, boost }
 // cb: { onBoost(), onView() }
 export function makeControls(el, cb) {
-  const out = { sx: 0, sy: 0, lift: 0 };
+  const out = { sx: 0, sy: 0, lift: 0, held: false };
   const keys = new Set();
   const kb = { sx: 0, sy: 0, lift: 0 };   // keyboard values, eased in
 
@@ -99,6 +100,7 @@ export function makeControls(el, cb) {
   function restLift() {
     const r = el.lift.getBoundingClientRect();
     el.lbase.classList.remove('active');
+    autoK = 0;
     // landscape: rest just left of the BOOST button, clear of the radar and the middle of the view
     if (land()) {
       const b = el.boost.getBoundingClientRect();
@@ -118,6 +120,7 @@ export function makeControls(el, cb) {
     ly0 = e.clientY - r.top;
     lv = 0;
     el.lbase.classList.add('active');
+    showAuto(0, false, true);
     placeLift(lx0, ly0, 0);
   });
   el.lift.addEventListener('pointermove', (e) => {
@@ -131,6 +134,20 @@ export function makeControls(el, cb) {
   });
   const endLift = (e) => { if (e.pointerId !== lp) return; lp = null; lv = 0; restLift(); };
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.lift.addEventListener(ev, endLift);
+
+  // auto height at work: the knob slides by itself and the slider turns gold
+  let autoOn = false, autoK = 0;
+  function showAuto(v, on, force) {
+    if (lp !== null && !force) return;
+    if (on !== autoOn) {
+      autoOn = on;
+      el.lbase.classList.toggle('auto', on);
+      if (el.llabel) el.llabel.textContent = on ? 'AUTO HEIGHT' : 'UP · DOWN';
+    }
+    if (force) { autoK = 0; return; }
+    const k = on ? Math.round(-v * liftR() * 0.8) : 0;
+    if (k !== autoK) { autoK = k; el.lknob.style.transform = `translate(-50%, ${k}px)`; }
+  }
 
   // ---------- BOOST ----------
   el.boost.addEventListener('pointerdown', (e) => {
@@ -178,7 +195,9 @@ export function makeControls(el, cb) {
     out.sx = sp !== null ? tx : snap(kb.sx);
     out.sy = sp !== null ? ty : snap(kb.sy);
     out.lift = lp !== null ? lv : snap(kb.lift);
+    // your thumb on the slider (even held still) or E/Q down: you fly the height yourself
+    out.held = lp !== null || keys.has('up') || keys.has('down') || out.lift !== 0;
     return out;
   }
-  return { read, layout, usingKeys: () => keys.size > 0 };
+  return { read, layout, showAuto, usingKeys: () => keys.size > 0 };
 }

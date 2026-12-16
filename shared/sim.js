@@ -43,6 +43,14 @@ export const TUNE = {
   wash: 900,            // downwash: hover right above a rival to push it down
   starDamp: 1.8,
   starHold: 12,         // the Star slips away if you carry it this long without scoring
+  // help for people (bots don't get it): a taller catch zone, a pull on a loose
+  // Star that's near you, and bot teammates hand the Star over when you fly close
+  catchXY: 72,          // how close the Star must be, sideways (bots: 58)
+  catchZ: 100,          // ...and up or down (bots: 58)
+  magnetXY: 190,        // a loose Star this close gets pulled towards you
+  magnetZ: 150,
+  magnet: 1500,
+  passR: 100,           // a bot carrying the Star passes it to a person this close
   creaseR: 170,         // goal zone around each hoop
   creaseTime: 3,        // seconds a defender may stay inside its own goal zone
   goalPause: 2.6,
@@ -148,6 +156,23 @@ function assistHoop(d, dt) {
   const k = 1 - Math.exp(-3.2 * dt);
   d.vy += (clamp(-dy / t, -400, 400) - d.vy) * k;
   d.vz += (clamp(-dz / t, -400, 400) - d.vz) * k;
+}
+
+// Auto height for people: while your thumb is off the up/down slider the phone
+// flies the drone to the height that matters right now. The Star's height when
+// it's loose, the rival carrier's height so you can ram them, the hoop's height
+// when you carry the Star or your team has it.
+// o: { mine: you carry it, loose: the loose Star's height, rival: the rival carrier's height }
+export function autoLiftTarget(o) {
+  if (o.mine) return RING.Z;
+  if (typeof o.loose === 'number') return clamp(o.loose, 90, H - 90);
+  if (typeof o.rival === 'number') return clamp(o.rival, 70, H - 70);
+  return RING.Z;
+}
+// the up/down lever that gets there smoothly (the same steering the bots use)
+export function autoLever(z, vz, tz) {
+  if (Math.abs(tz - z) < 5 && Math.abs(vz) < 25) return 0;
+  return clamp((tz - z) / 90 - vz / 380, -1, 1);
 }
 
 // A defender may only stay in its own goal zone for a few seconds.
@@ -615,8 +640,9 @@ export class Game {
         s.vx = c.vx; s.vy = c.vy; s.vz = c.vz;
         if (this.phase === PHASE.PLAY) {
           s.carryT += dt;
-          if (s.carryT > TUNE.starHold) this.dropStar(c, 'timeout');
+          if (s.carryT > TUNE.starHold) { this.dropStar(c, 'timeout'); return; }
         }
+        if (c.bot && s.carryT > 0.5 && c.crashT <= 0 && this.phase !== PHASE.GOAL) this.botPass(c);
         return;
       }
     }
@@ -639,15 +665,39 @@ export class Game {
     }
     const canGrab = this.phase === PHASE.PLAY || this.phase === PHASE.LOBBY || this.phase === PHASE.END;
     if (s.looseT > 0 || !canGrab) return;
-    let best = null, bd = (DRONE_R + STAR_R + 8) ** 2;
+    // a bot must touch the Star; a person gets a taller catch zone and a pull on it
+    const T = TUNE, R0 = DRONE_R + STAR_R + 8;
+    let best = null, bq = 1, near = null, nq = 1;
     for (const d of this.drones) {
       if (d.crashT > 0 || d.grabCd > 0) continue;
-      const dd = (d.x - s.x) ** 2 + (d.y - s.y) ** 2 + (d.z - s.z) ** 2;
-      if (dd < bd) { bd = dd; best = d; }
+      const h2 = (d.x - s.x) ** 2 + (d.y - s.y) ** 2, z2 = (d.z - s.z) ** 2;
+      const q = d.bot ? (h2 + z2) / (R0 * R0) : h2 / (T.catchXY * T.catchXY) + z2 / (T.catchZ * T.catchZ);
+      if (q < bq) { bq = q; best = d; }
+      if (!d.bot) {
+        const m = h2 / (T.magnetXY * T.magnetXY) + z2 / (T.magnetZ * T.magnetZ);
+        if (m < nq) { nq = m; near = d; }
+      }
     }
     if (best) {
       s.carrier = best.id; s.carryT = 0; s.idleT = 0;
       this.events.push({ e: 'grab', id: best.id, tm: best.team });
+    } else if (near) {
+      const dx = near.x - s.x, dy = near.y - s.y, dz = near.z - s.z, dl = hyp(dx, dy, dz) || 1;
+      const a = T.magnet * (1 - nq) * dt;
+      s.vx += (dx / dl) * a; s.vy += (dy / dl) * a; s.vz += (dz / dl) * a;
+    }
+  }
+
+  // A bot carrying the Star hands it to a person on its team who flies up close.
+  botPass(c) {
+    const s = this.star;
+    for (const o of this.drones) {
+      if (o.bot || o.team !== c.team || o.crashT > 0 || o.grabCd > 0) continue;
+      if (hyp(o.x - c.x, o.y - c.y, (o.z - c.z) * 0.7) > TUNE.passR) continue;
+      s.carrier = o.id; s.carryT = 0; s.idleT = 0;
+      c.grabCd = 1.5;
+      this.events.push({ e: 'grab', id: o.id, tm: o.team, from: c.id });
+      return;
     }
   }
 

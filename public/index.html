@@ -24,7 +24,7 @@
   <p id="joinErr" class="err"></p>
   <div class="how">
     <p><b>Your phone flies a real-feeling drone</b> in a netted 3D arena. Grab the gold <b class="gold">★ Star</b> and fly it through the other team's hoop to score.</p>
-    <p><b>Left thumb:</b> push up to fly forward, left or right to turn.<br><b>Right thumb:</b> slide up to climb, down to dive. Let go and the drone holds its height.<br><b>BOOST:</b> a quick dash. Ram a rival and their motors cut out.</p>
+    <p><b>Left thumb:</b> push up to fly forward, left or right to turn.<br><b>Height is automatic:</b> your drone lines up with the ★ by itself. Slide UP · DOWN with your right thumb only if you want to take over.<br><b>BOOST:</b> a quick dash. Ram a rival and their motors cut out.</p>
     <p>The Star is heavy: no BOOST while you carry it, and it slips away after 12 seconds. Defenders can only stay 3 seconds in their own goal zone.</p>
     <p class="tip2">Tip: turn your phone sideways for the biggest view.</p>
   </div>
@@ -38,7 +38,7 @@
   </header>
   <div id="view">
     <canvas id="cv"></canvas>
-    <div id="alt"><span id="altHoop"></span><span id="altMe"></span><em>ALT</em></div>
+    <div id="alt"><span id="altHoop"></span><span id="altTgt" hidden></span><span id="altMe"></span><em>ALT</em></div>
     <canvas id="radar"></canvas>
     <div id="tags"><span id="tag" hidden></span><span id="warn" hidden>LEAVE YOUR GOAL ZONE!</span></div>
     <b id="mkStar" class="mk" hidden><i></i><span>★</span></b>
@@ -49,7 +49,7 @@
   <div id="ctrl">
     <div id="zone"><div id="base"><div id="knob"></div></div><span class="zl" id="zl">FLY · TURN</span></div>
     <div id="rcol">
-      <div id="lift"><div id="lbase"><b class="up">▲</b><div id="lknob"></div><b class="dn">▼</b></div><span class="zl">UP · DOWN</span></div>
+      <div id="lift"><div id="lbase"><b class="up">▲</b><div id="lknob"></div><b class="dn">▼</b></div><span class="zl" id="lzl">UP · DOWN</span></div>
       <div id="bwrap"><button id="boost"><span id="boostTxt">BOOST</span></button></div>
     </div>
   </div>

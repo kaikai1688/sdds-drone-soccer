@@ -143,17 +143,18 @@ function showJoin() {
 }
 
 function paintTip(s) {
-  let tip = 'Left thumb flies and turns. Right thumb: slide to climb or dive, BOOST to dash.';
+  let tip = 'Left thumb flies and turns. Height is automatic: slide UP · DOWN only to take over. BOOST to dash.';
   if (s) {
     const c = s.st[3];
     if (s.pz) tip = 'Paused by the station master.';
     else if (s.p === PHASE.LOBBY) tip = 'Warm up: grab the ★ and fly it through a hoop. The match starts when everyone is in.';
     else if (s.p === PHASE.COUNTDOWN) tip = 'Get ready…';
     else if (s.p === PHASE.END) tip = 'Full time! Look at the big screen for the results.';
-    else if (c && c === meId) tip = `Fly through the ${meta ? meta.names[1 - myTeam] : TEAMS[1 - myTeam].name} hoop! Line up your height with the gold band.`;
+    else if (c && c === meId) tip = `Fly through the ${meta ? meta.names[1 - myTeam] : TEAMS[1 - myTeam].name} hoop! Auto height lines you up with it.`;
     else if (c && roster.get(c) && roster.get(c).tm !== myTeam) tip = 'A rival has the ★: BOOST into them to crash them, or bump them hard to knock it loose.';
+    else if (c && roster.get(c) && roster.get(c).bot) tip = 'A bot on your team has the ★: fly up close and it passes it to you.';
     else if (c) tip = 'Your team has the ★: block rivals in its way.';
-    else tip = 'Find the ★ (follow the gold arrow) and fly into it to grab it.';
+    else tip = 'Fly at the ★ (follow the gold arrow). Your height lines up by itself; get close and it pulls in.';
   }
   if ($('tip').textContent !== tip) $('tip').textContent = tip;
 }

@@ -8,6 +8,7 @@ import {
   ARENA, DRONE_R, STAR_R, RING, HOLE_R, ringX, TEAMS, PHASE,
   F_BOOST, F_CRASH, F_STAR, F_CREASE, F_SHIELD,
 } from '/shared/field.js';
+import { TUNE } from '/shared/sim.js';
 
 const { L, W, H, CORNER_R } = ARENA;
 const POLE_R = 7, POLE_TOP = RING.Z - RING.R - RING.TUBE;
@@ -500,10 +501,13 @@ export class World3D {
       new THREE.MeshBasicMaterial({ color: '#FFD45A', transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
     const halo = new THREE.Mesh(new THREE.TorusGeometry(DRONE_R * 1.35, 2.2, 6, 40).rotateX(Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: '#FFD45A', transparent: true, opacity: 0.9 }));
+    // a flat ring at a loose Star's height: how close you need to get to catch it
+    const catchRing = new THREE.Mesh(new THREE.TorusGeometry(TUNE.catchXY, 1.8, 6, 48).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#FFD45A', transparent: true, opacity: 0.5, depthWrite: false }));
     const g = new THREE.Group();
     g.add(star, glow);
-    this.scene.add(g, beam, halo);
-    this.star = { group: g, mesh: star, glow, beam, halo, pos: new THREE.Vector3(), carrier: 0 };
+    this.scene.add(g, beam, halo, catchRing);
+    this.star = { group: g, mesh: star, glow, beam, halo, catchRing, pos: new THREE.Vector3(), carrier: 0 };
   }
 
   // ---------- around the arena ----------
@@ -696,7 +700,7 @@ export class World3D {
 
   placeStar(st, dt) {
     const S = this.star;
-    if (!st) { S.group.visible = S.beam.visible = S.halo.visible = false; return; }
+    if (!st) { S.group.visible = S.beam.visible = S.halo.visible = S.catchRing.visible = false; return; }
     const [sx, sy, sz, carrier] = st.st;
     const cv = carrier ? this.drones.get(carrier) : null;
     if (carrier !== S.carrier) { if (carrier) this.grab(carrier); S.carrier = carrier; }
@@ -709,6 +713,11 @@ export class World3D {
     // a beam of light down to the floor shows where a loose Star is from anywhere
     S.beam.visible = !cv && st.p !== PHASE.GOAL;
     if (S.beam.visible) { S.beam.scale.y = Math.max(1, S.pos.y); S.beam.position.set(S.pos.x, S.pos.y / 2, S.pos.z); }
+    S.catchRing.visible = S.beam.visible;
+    if (S.catchRing.visible) {
+      S.catchRing.position.copy(S.pos);
+      S.catchRing.scale.setScalar(1 + Math.sin(this.time * 3) * 0.06);
+    }
     S.halo.visible = !!cv;
     if (cv) { S.halo.position.copy(cv.pos); S.halo.rotation.y += dt * 2; }
     this.gripping = !!cv && st.st[4] > 11;   // just grabbed: shield bubble

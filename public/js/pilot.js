@@ -13,7 +13,7 @@ import { World3D, canWebGL } from './world3d.js';
 import { Radar } from './radar.js';
 import { makeControls } from './controls.js';
 import { sfx, hum, soundOn } from './audio.js';
-import { flyDrone, normAng } from '/shared/sim.js';
+import { flyDrone, normAng, autoLiftTarget, autoLever } from '/shared/sim.js';
 import { ARENA, DRONE_R, RING, HOLE_R, ringX, TEAMS, PHASE, F_CRASH, F_READY, F_CREASE, F_BOOST } from '/shared/field.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,7 +63,7 @@ export class Pilot {
     }
     this.radar = new Radar($('radar'), { range: 900 });
     this.ctrl = makeControls(
-      { root: $('pad'), zone: $('zone'), base: $('base'), knob: $('knob'), lift: $('lift'), lbase: $('lbase'), lknob: $('lknob'), boost: $('boost') },
+      { root: $('pad'), zone: $('zone'), base: $('base'), knob: $('knob'), lift: $('lift'), lbase: $('lbase'), lknob: $('lknob'), llabel: $('lzl'), boost: $('boost') },
       { onBoost: () => this.boost(), onView: () => this.nextView() },
     );
     $('viewBtn').onclick = () => this.nextView();
@@ -89,6 +89,8 @@ export class Pilot {
     this.ui = {};
     this.bannerTimer = 0;
     this.heavyT = 0;
+    this.autoWait = 0;          // after you let go of the slider, hold your height a moment before auto takes over
+    this.altTarget = null;
     document.addEventListener('visibilitychange', () => {
       // going to the background: stop the drone rather than leave the stick held
       if (document.hidden && this.opts.send) { this.lastSent = null; this.opts.send({ x: 0, y: 0, z: 0, h: null, b: this.boostSeq }); }
@@ -156,8 +158,8 @@ export class Pilot {
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
     this.bank += (turn * (0.4 + 0.6 * Math.abs(c.sy)) - this.bank) * (1 - Math.exp(-8 * dt));
-    this.throttle = Math.min(1, Math.hypot(c.sx, c.sy) * 0.8 + Math.abs(c.lift) * 0.5);
-    return { x, y, z: c.lift, h };
+    this.stickPower = Math.hypot(c.sx, c.sy);
+    return { x, y, z: c.lift, h, held: c.held };
   }
 
   send(inp) {
@@ -246,6 +248,8 @@ export class Pilot {
     this.lastRoster = f.roster;
     if (frozen || crashed || !myS) this.heading = serverYaw;
     const inp = this.input(dt, myS ? (f.own ? f.own.yaw : this.P && !this.following ? this.P.yaw : serverYaw) : this.heading);
+    this.autoHeight(inp, dt, L, myS, f, frozen || crashed);
+    this.throttle = Math.min(1, this.stickPower * 0.8 + Math.abs(inp.z) * 0.5);
 
     let me = null;
     if (f.own) {
@@ -310,6 +314,32 @@ export class Pilot {
     return out;
   }
 
+  // Auto height: with your thumb off the up/down slider, climb or drop to where
+  // the play is (the Star, the rival carrying it, or the hoop when it's yours).
+  autoHeight(inp, dt, L, myS, f, off) {
+    this.autoWait = inp.held ? 0.9 : Math.max(0, this.autoWait - dt);
+    let tz = null, star = false;
+    if (L && myS) {
+      const c = L.st[3];
+      if (c === this.meId) tz = autoLiftTarget({ mine: true });
+      else if (!c) { tz = autoLiftTarget({ loose: L.st[2] }); star = true; }
+      else {
+        const rv = this.teamOf(f.roster, c) === 1 - this.myTeam ? L.d.find((q) => q[0] === c) : null;
+        tz = autoLiftTarget(rv ? { rival: rv[3] } : {});
+        star = !!rv;
+      }
+    }
+    // your own height and climb speed: the drone itself (demo), the predicted one, or the server's
+    let z = null, vz = 0;
+    if (f.own) { z = f.own.z; vz = f.own.vz; }
+    else if (this.P && !this.following) { z = this.P.z; vz = this.P.vz; }
+    else if (myS) { z = myS[3]; vz = myS[6]; }
+    const on = !inp.held && this.autoWait <= 0 && tz !== null && z !== null && !off;
+    if (on) inp.z = autoLever(z, vz, tz);
+    this.altTarget = star ? tz : null;
+    this.ctrl.showAuto(on ? inp.z : 0, !inp.held && !off && tz !== null);
+  }
+
   // keep the drone where it was on screen when we switch between following and predicting
   carryOver(x, y, z) {
     const d = this.lastDraw;
@@ -342,6 +372,10 @@ export class Pilot {
       this.set('altMe', 'bottom', `${clamp(me.z / H, 0, 1) * 100}%`);
       this.toggle('alt', 'lvl', Math.abs(me.z - RING.Z) < HOLE_R - DRONE_R * 0.6);
     }
+    // where the Star is (or the rival carrying it): auto height flies you there
+    const t = this.altTarget;
+    this.set('altTgt', 'hidden', t === null || !me);
+    if (t !== null) this.set('altTgt', 'bottom', `${(clamp(t / H, 0, 1) * 100).toFixed(1)}%`);
     // the Star: who has it, and how long you can still hold it
     let tag = '', tagCls = '';
     if (L) {
@@ -420,7 +454,7 @@ export class Pilot {
         break;
       case 'grab':
         if (e.id === me) {
-          this.banner('★ GOT IT!', `Fly it through the ${this.names[1 - this.myTeam] || 'other'} hoop`, 1500, '#FFD45A');
+          this.banner(e.from ? '★ PASSED TO YOU!' : '★ GOT IT!', `Fly it through the ${this.names[1 - this.myTeam] || 'other'} hoop`, 1500, '#FFD45A');
           sfx.grab(); vibrate(25);
         }
         break;
