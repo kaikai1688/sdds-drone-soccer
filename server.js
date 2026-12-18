@@ -43,9 +43,8 @@ async function load(full) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
   let p;
-  try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end('Bad request'); return; }
+  try { p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400); res.end('Bad request'); return; }
   if (p === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end('ok'); return; }
   let rel = PAGES[p];
   if (!rel && /^\/(js|fonts|img|css)\//.test(p)) rel = 'public' + p;
@@ -90,12 +89,19 @@ function broadcast(obj, skipBusy = false) {
     c.ws.send(msg);
   }
 }
-function droneMsg(d) { return { t: 'joined', id: d.id, tm: d.team, n: d.name }; }
+// b: the drone's BOOST counter, so a phone that reloaded (its counter back at 0) or took
+// over someone else's drone carries on from it instead of having its presses ignored
+function droneMsg(d) { return { t: 'joined', id: d.id, tm: d.team, n: d.name, b: d.bseq }; }
+// changes every time the server starts, so pages can tell it restarted (Render redeploys, wake-ups)
+const BOOT = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 wss.on('connection', (ws) => {
   const c = { ws, pid: null, role: 'player', admin: false, alive: true, n: 0, win: Date.now() };
   clients.add(c);
   ws.on('pong', () => { c.alive = true; });
+  // A broken or oversized frame from one phone (or a flaky mobile network) ends only that
+  // connection. Without this handler the error would bring the whole server down.
+  ws.on('error', (err) => { logOnce('ws', `connection error: ${err.code || err.message}`); });
   ws.on('message', (buf) => {
     // basic flood protection: at most 80 messages a second per connection
     const t = Date.now();
@@ -111,10 +117,12 @@ wss.on('connection', (ws) => {
     if (c.pid && byPid.get(c.pid) === c) {
       byPid.delete(c.pid);
       const pid = c.pid;
+      game.idleInput(pid);
       // keep the drone for 20 s in case the phone just went to sleep
       dropTimers.set(pid, setTimeout(() => { dropTimers.delete(pid); game.removeHuman(pid); }, 20000));
     }
   });
+  send(c, { t: 'hi', boot: BOOT });
   send(c, game.roster());
   send(c, game.meta());
 });
@@ -153,6 +161,13 @@ function handle(c, m) {
     case 'leave':
       if (c.pid) { game.removeHuman(c.pid); send(c, { t: 'left' }); }
       return;
+    case 'err': {
+      // a phone or the big screen hit a script error: log it (a few per connection) to help fix real devices
+      if ((c.errs = (c.errs || 0) + 1) > 5) return;
+      const clean = (v, n) => String(v == null ? '' : v).replace(/[^\x20-\x7E]/g, '?').slice(0, n);
+      console.warn(`[${c.role} error] ${clean(m.m, 300)} | ${clean(m.at, 200)} | ${clean(m.ua, 160)}`);
+      return;
+    }
     case 'ping':
       send(c, { t: 'pong', c: m.c, k: now() });
       return;
@@ -187,10 +202,22 @@ function admin(m) {
   }
 }
 
+// print a repeated problem only now and then, so the log stays readable
+const logged = new Map();
+function logOnce(key, msg) {
+  const t = Date.now();
+  if (t - (logged.get(key) || 0) < 10000) return;
+  logged.set(key, t);
+  console.warn(msg);
+}
+
 // ---------- game loop: 60 steps a second, 30 snapshots a second ----------
 const STEP = 1 / 60;
 let last = performance.now(), acc = 0, nextSnap = 0, lastMeta = 0;
 setInterval(() => {
+  try { tick(); } catch (err) { logOnce('tick', `game loop error: ${err && err.stack}`); }   // never let one bad step stop the game
+}, 8);
+function tick() {
   const t = performance.now();
   acc += Math.min(0.25, (t - last) / 1000);
   last = t;
@@ -202,7 +229,7 @@ setInterval(() => {
   if (game.metaDirty || t - lastMeta > 2000) { game.metaDirty = false; lastMeta = t; broadcast(game.meta()); }
   if (ev.length) broadcast({ t: 'e', l: ev });
   if (t >= nextSnap) { nextSnap = Math.max(nextSnap + 1000 / 30, t - 10); broadcast(game.snapshot(now()), true); }
-}, 8);
+}
 
 // drop dead connections
 setInterval(() => {

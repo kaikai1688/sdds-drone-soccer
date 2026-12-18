@@ -75,6 +75,8 @@ Keys on the big screen: **Space** start / pause, **Q** show the QR codes during 
 - The table on the big screen keeps points across the rounds: 3 for a win, 1 for a draw.
 - If a phone goes to sleep, reopening the page brings the player back to the same drone (within 20 seconds; after that a bot takes over).
 - `/demo` on your link is solo practice against bots. It needs no other phones and still works if the internet is down.
+- If Render restarts the game (a redeploy, or waking up after a quiet spell), phones that were joined rejoin by themselves within a few seconds. The match itself starts again from the lobby.
+- If a phone's controls ever act up, closing and reopening the page fixes it. A script error on a phone also shows in Render's **Logs** tab as a line starting `[player error]` (big screen: `[host error]`), with the phone model, so it can be tracked down.
 
 ## Station plan (6 groups of 5, 5 stations, 5:30 to 6:30)
 

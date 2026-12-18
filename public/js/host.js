@@ -1,6 +1,6 @@
 // Big screen: shows the match, the QR codes and the station controls.
 
-import { Net, Interp, rosterMap } from './net.js';
+import { Net, Interp, rosterMap, errorReporter } from './net.js';
 import { World3D, canWebGL } from './world3d.js';
 import { Radar } from './radar.js';
 import { sfx, hum, unlockAudio, setSound, soundOn } from './audio.js';
@@ -64,6 +64,7 @@ for (const t of [0, 1]) {
 // ---------- network ----------
 const net = new Net({
   open() { net.send({ t: 'hello', role: 'host', pin: store.get('dsPin') || '' }); },
+  restart() { interp.reset(); },   // the server restarted: drop the old game's snapshots
   msg(m) {
     switch (m.t) {
       case 's': interp.push(m); onSnap(m); break;
@@ -339,10 +340,15 @@ function smallNote(text, color) {
   noteTimer = setTimeout(() => { el.hidden = true; }, 1800);
 }
 
+const report = errorReporter(net);
 let lastT = performance.now();
 function frame(t) {
-  const dt = Math.min(0.05, (t - lastT) / 1000);
+  requestAnimationFrame(frame);     // first, so one bad frame can never stop the big screen
+  const dt = Math.min(0.05, Math.max(0, (t - lastT) / 1000));
   lastT = t;
+  try { drawFrame(dt); } catch (err) { report(err, 'frame'); }
+}
+function drawFrame(dt) {
   const st = interp.sample();
   // light up the hoop under attack when someone carries the Star
   const c = st && st.st[3] ? roster.get(st.st[3]) : null;
@@ -355,7 +361,6 @@ function frame(t) {
     for (const d of st.d) if (!(d[8] & F_CRASH)) { sp += Math.hypot(d[4], d[5], d[6]); n++; }
     hum.set(n ? 0.15 + 0.5 * Math.min(1, sp / n / 450) : 0, sp / Math.max(1, n) / 520);
   } else hum.set(0);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 window.__world = world;   // for automated tests

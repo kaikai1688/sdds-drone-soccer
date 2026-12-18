@@ -410,6 +410,12 @@ export class Game {
     else if (b < d.bseq - 1000) d.bseq = b; // client restarted its counter
   }
 
+  // the phone lost its connection: stop flying (the drone waits, hovering, for it to come back)
+  idleInput(pid) {
+    const d = this.byPid(pid);
+    if (d) { d.ix = d.iy = d.iz = 0; d.wantBoost = false; }
+  }
+
   fillBots() {
     for (const team of [0, 1]) {
       const used = new Set(this.dronesOf(team).map((x) => x.slot));

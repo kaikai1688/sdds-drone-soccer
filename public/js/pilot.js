@@ -104,6 +104,10 @@ export class Pilot {
     document.body.classList.toggle('t1', team === 1);
   }
   setNames(names) { if (names) this.names = names; }
+  // carry on from the server's BOOST count (after a reload, or on a drone someone else flew)
+  adoptBoost(b) { this.boostSeq = b | 0; this.lastSent = null; }
+  // the server restarted: start predicting afresh once we have joined again
+  resetNet() { this.P = null; this.following = true; this.hist = []; this.needHeading = true; this.vis.x = this.vis.y = this.vis.z = 0; }
 
   nextView() {
     if (!this.world) return;

@@ -1,6 +1,6 @@
 // Phone page: join a team, then fly your drone.
 
-import { Net, Interp, rosterMap } from './net.js';
+import { Net, Interp, rosterMap, errorReporter } from './net.js';
 import { Pilot } from './pilot.js';
 import { unlockAudio, setSound, soundOn, hum } from './audio.js';
 import { PHASE, TEAMS } from '/shared/field.js';
@@ -71,6 +71,13 @@ const net = new Net({
     hideSheet('offline');
   },
   close() { setTimeout(() => { if (!net.ok && joined) showSheet('offline', 'Reconnecting…', 'Hold on, your drone is waiting for you.', null); }, 1500); },
+  // the server restarted: its game is new, so forget the old one and join again
+  restart() {
+    interp.reset();
+    lastPhase = -1; lastPz = -1;
+    if (pilot) pilot.resetNet();
+    if (joined || wantJoin) { joined = false; wantJoin = true; sendJoin(); }
+  },
   msg(m) {
     switch (m.t) {
       case 's':
@@ -87,6 +94,7 @@ const net = new Net({
         $('meName').textContent = m.n;
         nameEl.value = m.n;
         showPad();
+        if (typeof m.b === 'number') pilot.adoptBoost(m.b);
         break;
       case 'deny':
         if (m.why === 'full') {
@@ -122,6 +130,7 @@ function showPad() {
       onBannerEnd: () => setSticky(),
     });
     window.__pilot = pilot;   // for automated tests
+    window.__interp = interp;
     $('sndBtn').onclick = () => {
       unlockAudio();
       setSound(!soundOn);
@@ -195,17 +204,19 @@ function onEvent(e) {
   if (e.e === 'end') setTimeout(setSticky, 50);
 }
 
+const report = errorReporter(net);
 let lastT = performance.now(), tipT = 0;
 function frame(t) {
-  const dt = Math.min(0.1, (t - lastT) / 1000);
+  requestAnimationFrame(frame);     // first, so one bad frame can never stop the game
+  const dt = Math.min(0.1, Math.max(0, (t - lastT) / 1000));
   lastT = t;
-  if (!$('pad').hidden && pilot) {
+  if ($('pad').hidden || !pilot) return;
+  try {
     pilot.rtt = net.rtt || 80;
     pilot.frame({ dt, st: interp.sample(), latest: interp.latest(), roster });
     tipT -= dt;
     if (tipT <= 0) { tipT = 0.25; paintTip(interp.latest()); }
-  }
-  requestAnimationFrame(frame);
+  } catch (err) { report(err, 'frame'); }
 }
 
 // ---------- helpers ----------

@@ -61,17 +61,22 @@ export function makeControls(el, cb) {
     const R = stickR();
     const len = Math.hypot(dx, dy);
     if (len > R) {
-      // past the edge: drag the whole stick along with the thumb
-      ox += (dx / len) * (len - R); oy += (dy / len) * (len - R);
-      dx = (dx / len) * R; dy = (dy / len) * R;
+      // past the edge: drag the whole stick along with the thumb, but never out of its area
+      ox = clamp(ox + (dx / len) * (len - R), R * 0.6, Math.max(R * 0.6, r.width - R * 0.6));
+      oy = clamp(oy + (dy / len) * (len - R), R * 0.6, Math.max(R * 0.6, r.height - R * 0.6));
+      dx = e.clientX - r.left - ox; dy = e.clientY - r.top - oy;
+      const l2 = Math.hypot(dx, dy);
+      if (l2 > R) { dx = (dx / l2) * R; dy = (dy / l2) * R; }
     }
     placeStick(ox, oy, dx, dy);
     tx = shape(dx / R, 0.07);
     ty = shape(-dy / R, 0.06);
   }
   el.zone.addEventListener('pointerdown', (e) => {
-    if (sp !== null) return;
+    if (sp === e.pointerId) return;
     e.preventDefault();
+    // a new thumb on the stick takes over, even if the browser never told us the last one lifted
+    if (sp !== null) { try { el.zone.releasePointerCapture(sp); } catch {} }
     sp = e.pointerId;
     try { el.zone.setPointerCapture(sp); } catch {}
     const r = el.zone.getBoundingClientRect();
@@ -111,8 +116,9 @@ export function makeControls(el, cb) {
     } else placeLift(r.width * 0.5, r.height * 0.5, 0);
   }
   el.lift.addEventListener('pointerdown', (e) => {
-    if (lp !== null) return;
+    if (lp === e.pointerId) return;
     e.preventDefault();
+    if (lp !== null) { try { el.lift.releasePointerCapture(lp); } catch {} }
     lp = e.pointerId;
     try { el.lift.setPointerCapture(lp); } catch {}
     const r = el.lift.getBoundingClientRect();
@@ -126,9 +132,14 @@ export function makeControls(el, cb) {
   el.lift.addEventListener('pointermove', (e) => {
     if (e.pointerId !== lp) return;
     e.preventDefault();
-    let dy = e.clientY - el.lift.getBoundingClientRect().top - ly0;
-    const R = liftR();
-    if (Math.abs(dy) > R) { ly0 += dy - Math.sign(dy) * R; dy = Math.sign(dy) * R; }
+    const r = el.lift.getBoundingClientRect();
+    let dy = e.clientY - r.top - ly0;
+    const R = liftR(), lim = R + 20;
+    if (Math.abs(dy) > R) {
+      // past the end: slide the whole slider along, but keep it inside its area
+      ly0 = clamp(ly0 + dy - Math.sign(dy) * R, lim, Math.max(lim, r.height - lim));
+      dy = clamp(e.clientY - r.top - ly0, -R, R);
+    }
     placeLift(lx0, ly0, dy);
     lv = shape(-dy / R, 0.1);
   });
@@ -166,11 +177,15 @@ export function makeControls(el, cb) {
     else if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat) cb.onView && cb.onView();
   });
   addEventListener('keyup', (e) => { if (KEYS[e.code]) keys.delete(KEYS[e.code]); });
-  addEventListener('blur', () => {
+  // lost focus, the app went to the background, a call came in: let go of everything
+  function releaseAll() {
     keys.clear();
     if (sp !== null) { sp = null; tx = ty = 0; restStick(); }
     if (lp !== null) { lp = null; lv = 0; restLift(); }
-  });
+  }
+  addEventListener('blur', releaseAll);
+  addEventListener('pagehide', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 
   function layout() { sizeStick(); sizeLift(); if (sp === null) restStick(); if (lp === null) restLift(); }
   addEventListener('resize', layout);
@@ -179,10 +194,30 @@ export function makeControls(el, cb) {
 
   // stop the page from scrolling or zooming while you fly
   const inside = (e) => el.root && el.root.contains(e.target);
-  for (const ev of ['touchmove', 'gesturestart', 'dblclick']) {
+  for (const ev of ['touchmove', 'gesturestart', 'gesturechange', 'dblclick']) {
     document.addEventListener(ev, (e) => { if (inside(e)) e.preventDefault(); }, { passive: false });
   }
   document.addEventListener('contextmenu', (e) => { if (inside(e)) e.preventDefault(); });
+  // iPhones can still zoom in on a quick double tap (on BOOST, say), which pushes the stick off
+  // the screen. Cancelling the touches on the flying controls themselves stops that; the
+  // pointer events the controls use still arrive.
+  for (const t of [el.zone, el.lift, el.boost]) {
+    for (const ev of ['touchstart', 'touchend']) t.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  }
+  // ...and if the page ends up zoomed anyway, put it back
+  const vv = window.visualViewport;
+  const meta = document.querySelector('meta[name="viewport"]');
+  if (vv && meta) {
+    const base = meta.getAttribute('content');
+    let fixing = false;
+    vv.addEventListener('resize', () => {
+      if (vv.scale > 1.02 && !fixing) {
+        fixing = true;
+        meta.setAttribute('content', base + ', minimum-scale=1');
+        setTimeout(() => { meta.setAttribute('content', base); scrollTo(0, 0); fixing = false; layout(); }, 350);
+      } else if (!fixing) layout();
+    });
+  }
 
   // Call once a frame: returns the current controls, sx/sy/lift in -1..1.
   function read(dt) {

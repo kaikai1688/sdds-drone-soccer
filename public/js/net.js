@@ -32,6 +32,13 @@ export class Net {
         if (r >= 0 && r < 5000) this.rtt = this.rttN++ ? this.rtt + (r - this.rtt) * 0.3 : r;
         return;
       }
+      if (m.t === 'hi') {
+        // a different boot id: the server restarted (a redeploy or a wake-up), its game starts afresh
+        const restarted = !!this.boot && m.boot !== this.boot;
+        this.boot = m.boot;
+        if (restarted && this.h.restart) this.h.restart();
+        return;
+      }
       this.h.msg(m);
     };
     ws.onclose = () => {
@@ -51,6 +58,22 @@ export class Net {
   get ok() { return !!this.ws && this.ws.readyState === 1; }
 }
 
+// Script errors on a real phone are invisible to us, so send the first few to the
+// server, which prints them in its log. Returns report(err, where) for try/catch blocks.
+export function errorReporter(net) {
+  let n = 0;
+  const report = (err, where) => {
+    console.error(err);
+    if (n++ >= 5) return;
+    const m = err && err.message ? err.message : String(err);
+    const stack = err && err.stack ? String(err.stack).split('\n').slice(0, 4).join(' < ') : '';
+    net.send({ t: 'err', m, at: `${where || ''} ${stack}`.trim(), ua: navigator.userAgent });
+  };
+  addEventListener('error', (e) => report(e.error || e.message, 'page'));
+  addEventListener('unhandledrejection', (e) => report(e.reason, 'promise'));
+  return report;
+}
+
 // Holds recent snapshots and returns a smoothly interpolated state, drawn a
 // little in the past so there is always a newer snapshot to move towards.
 export class Interp {
@@ -60,8 +83,12 @@ export class Interp {
     this.off = null;
     this.delay = delay;
   }
+  reset() { this.snaps = []; this.offs = []; this.off = null; }
   push(s) {
     const t = performance.now();
+    // the server's clock went back a long way: it restarted, so the old snapshots mean nothing now
+    const last = this.snaps[this.snaps.length - 1];
+    if (last && s.k < last.k - 3000) this.reset();
     const o = t - s.k;
     this.offs.push([t, o]);
     while (this.offs.length > 1 && t - this.offs[0][0] > 3000) this.offs.shift();

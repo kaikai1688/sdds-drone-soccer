@@ -53,7 +53,11 @@ function fmt(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:$
 
 let last = performance.now(), acc = 0, inp = { x: 0, y: 0, z: 0, h: null, b: 0 };
 function frame(t) {
-  const dt = Math.min(0.1, (t - last) / 1000);
+  requestAnimationFrame(frame);     // first, so one bad frame can never stop the game
+  try { step(t); } catch (err) { console.error(err); }
+}
+function step(t) {
+  const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
   last = t;
   acc += dt;
   while (acc >= 1 / 60) {
@@ -68,6 +72,5 @@ function frame(t) {
   $('s0').textContent = game.score[0];
   $('s1').textContent = game.score[1];
   $('clock').textContent = game.phase === PHASE.LOBBY ? 'WARM UP' : (game.golden ? 'GOLDEN ' : '') + fmt(game.timeLeft);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
